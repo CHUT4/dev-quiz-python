@@ -34,11 +34,31 @@ class QuizGame:
 
     def get_default_quizzes(self):
         return [
-            Quiz("What is the output of print('Python')?", ["Python", "print", "Error", "None"], 1),
-            Quiz("Which keyword defines a Python function?", ["class", "def", "function", "make"], 2),
-            Quiz("Which type stores true or false?", ["int", "str", "bool", "list"], 3),
-            Quiz("Which symbol starts a Python comment?", ["//", "/*", "#", "--"], 3),
-            Quiz("Which JSON data type can store key/value pairs?", ["list", "object", "integer", "string"], 2),
+            Quiz(
+                "Which South Korean group released 'Dynamite' in 2020?",
+                ["BLACKPINK", "BTS", "EXO", "SEVENTEEN"],
+                2,
+            ),
+            Quiz(
+                "Which girl group debuted in 2016 with 'Whistle' and 'Boombayah'?",
+                ["Red Velvet", "TWICE", "BLACKPINK", "ITZY"],
+                3,
+            ),
+            Quiz(
+                "Who performed the 2012 hit 'Gangnam Style'?",
+                ["PSY", "G-Dragon", "Taeyang", "Rain"],
+                1,
+            ),
+            Quiz(
+                "Which group released the song 'Gee' in 2009?",
+                ["Girls' Generation (SNSD)", "Wonder Girls", "KARA", "2NE1"],
+                1,
+            ),
+            Quiz(
+                "What does 'K-pop' stand for?",
+                ["Korean pop", "Karaoke pop", "Korean popular dance", "Korea pop songs"],
+                1,
+            ),
         ]
 
     def show_menu(self):
