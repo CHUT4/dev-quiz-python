@@ -41,8 +41,10 @@ python soriquiz_app.py
 
 - Terminal quiz: play, add, list, and save quizzes; check the best score.
 - GUI: bilingual English/Korean main menu with Play, Add, List, Score, and Exit
-  buttons with consistently sized icons. The other GUI screens will be
-  connected as they are implemented.
+- GUI: bilingual main menu with consistently sized icons, plus an Add Quiz
+  editor prototype with question types, four answer fields, and a quiz details
+  dialog. The form is visual only and does not save data yet.
+- The Play Quiz, Quiz List, and Check Score GUI screens will be added later.
 - Five built-in K-pop quiz questions for the terminal game.
 
 ## Code Structure

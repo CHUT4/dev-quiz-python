@@ -1,3 +1,4 @@
+import tkinter as tk
 import tkinter.messagebox as messagebox
 
 import customtkinter as ctk
@@ -45,6 +46,81 @@ TRANSLATIONS = {
 
 MENU_ITEMS = ("play", "add", "list", "score", "exit")
 
+ADD_QUIZ_TEXT = {
+    "en": {
+        "back": "Main Menu",
+        "title": "Create New Quiz",
+        "badge": "Quiz Editor",
+        "draft_title": "Quiz Question List",
+        "draft_count": "0 Questions",
+        "draft_empty": "No questions saved yet. Add a question below.",
+        "type_title": "Question Type",
+        "type_description": "Choose a format: standard question, song/music, or guess the image.",
+        "type_text": "Standard",
+        "type_audio": "Song / Music",
+        "type_image": "Guess Image",
+        "details_title": "Question & Media Details",
+        "audio_file": "Audio File (.mp3 / .wav)",
+        "image_file": "Image File (.jpg / .png)",
+        "no_file": "No file selected",
+        "choose_audio": "Choose Audio File",
+        "choose_image": "Choose Image File",
+        "prompt": "Question Text",
+        "prompt_placeholder": "Example: Which K-Pop song is playing in this clip?",
+        "choices": "Answer Choices",
+        "choices_hint": "Mark one correct answer",
+        "option": "Option",
+        "save_question": "Save Question",
+        "save_quiz": "Save Quiz",
+        "quiz_name": "Quiz Name",
+        "quiz_name_placeholder": "e.g. 3rd Gen K-Pop Special",
+        "author": "Author",
+        "author_placeholder": "e.g. Minji / @seoulbeats",
+        "tags": "Quiz Tags",
+        "tags_placeholder": "e.g. K-Pop, Gen 3, Guess Song",
+        "cover": "Quiz Image",
+        "upload": "Upload Image",
+        "cancel": "Back",
+        "prototype_notice": "This screen is a visual prototype. Data is not saved yet.",
+    },
+    "ko": {
+        "back": "메인 메뉴",
+        "title": "새 퀴즈 만들기",
+        "badge": "퀴즈 편집기",
+        "draft_title": "퀴즈 문제 목록",
+        "draft_count": "0문제",
+        "draft_empty": "저장된 문제가 아직 없습니다. 아래에서 문제를 추가하세요.",
+        "type_title": "문제 유형",
+        "type_description": "일반 문제, 노래/음악, 이미지 맞히기 중 하나를 선택하세요.",
+        "type_text": "일반 문제",
+        "type_audio": "노래 / 음악",
+        "type_image": "이미지 맞히기",
+        "details_title": "문제 및 미디어 정보",
+        "audio_file": "오디오 파일 (.mp3 / .wav)",
+        "image_file": "이미지 파일 (.jpg / .png)",
+        "no_file": "선택된 파일 없음",
+        "choose_audio": "오디오 파일 선택",
+        "choose_image": "이미지 파일 선택",
+        "prompt": "문제 내용",
+        "prompt_placeholder": "예: 이 클립에서 재생되는 K-Pop 곡은 무엇일까요?",
+        "choices": "보기 선택지",
+        "choices_hint": "정답 1개를 선택하세요",
+        "option": "보기",
+        "save_question": "문제 저장",
+        "save_quiz": "퀴즈 저장",
+        "quiz_name": "퀴즈 이름",
+        "quiz_name_placeholder": "예: 3세대 K-Pop 특집",
+        "author": "제작자",
+        "author_placeholder": "예: Minji / @seoulbeats",
+        "tags": "퀴즈 태그",
+        "tags_placeholder": "예: K-Pop, 3세대, 노래 맞히기",
+        "cover": "퀴즈 이미지",
+        "upload": "이미지 업로드",
+        "cancel": "뒤로",
+        "prototype_notice": "화면 미리보기입니다. 입력한 데이터는 아직 저장되지 않습니다.",
+    },
+}
+
 
 class SoriQuizApp(ctk.CTk):
     def __init__(self):
@@ -76,6 +152,7 @@ class SoriQuizApp(ctk.CTk):
         card.grid(row=0, column=0, padx=24, pady=24)
         card.grid_propagate(False)
         card.grid_columnconfigure(0, weight=1)
+        self.menu_frame = card
 
         language_bar = ctk.CTkFrame(card, fg_color="transparent")
         language_bar.pack(fill="x", padx=28, pady=(28, 16))
@@ -242,6 +319,10 @@ class SoriQuizApp(ctk.CTk):
         )
 
     def _on_menu_click(self, key):
+        if key == "add":
+            self._open_add_quiz()
+            return
+
         if key == "exit":
             text = TRANSLATIONS[self.language]
             if messagebox.askyesno(
@@ -255,6 +336,561 @@ class SoriQuizApp(ctk.CTk):
         label = TRANSLATIONS[self.language][key]
         message = TRANSLATIONS[self.language]["selected"].format(label=label)
         self.status_label.configure(text=message)
+
+    def _open_add_quiz(self):
+        self.menu_frame.grid_remove()
+        self.add_quiz_frame = AddQuizFrame(self)
+        self.add_quiz_frame.grid(row=0, column=0, sticky="nsew")
+
+    def _show_main_menu(self):
+        self.add_quiz_frame.destroy()
+        self.menu_frame.grid()
+        self.menu_frame.tkraise()
+
+
+class AddQuizFrame(ctk.CTkFrame):
+    def __init__(self, app):
+        super().__init__(app, fg_color=COLORS["background"])
+        self.app = app
+        self.language = app.language
+        self.question_type = "audio"
+        self.correct_answer = tk.IntVar(master=self, value=1)
+        self.prompt_is_placeholder = True
+        self.type_buttons = {}
+        self.option_entries = []
+
+        self._build_header()
+        self._build_form()
+        self._build_footer()
+        self._apply_language()
+
+    def _build_header(self):
+        header = ctk.CTkFrame(
+            self,
+            height=76,
+            corner_radius=0,
+            border_width=1,
+            border_color=COLORS["border"],
+            fg_color=COLORS["surface"],
+        )
+        header.pack(fill="x")
+        header.pack_propagate(False)
+        header.grid_columnconfigure(1, weight=1)
+
+        self.back_button = ctk.CTkButton(
+            header,
+            width=140,
+            height=38,
+            fg_color=COLORS["surface_low"],
+            hover_color=COLORS["surface_hover"],
+            text_color=COLORS["text"],
+            border_width=1,
+            border_color=COLORS["border"],
+            command=self.app._show_main_menu,
+        )
+        self.back_button.grid(row=0, column=0, padx=24, pady=18, sticky="w")
+
+        self.page_title = ctk.CTkLabel(
+            header,
+            text="",
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=22, weight="bold"),
+        )
+        self.page_title.grid(row=0, column=1, padx=12, pady=18)
+
+        actions = ctk.CTkFrame(header, fg_color="transparent")
+        actions.grid(row=0, column=2, padx=24, pady=16, sticky="e")
+        self.page_badge = ctk.CTkLabel(
+            actions,
+            text="",
+            height=30,
+            corner_radius=15,
+            fg_color="#FFDCC3",
+            text_color="#4D2600",
+            font=ctk.CTkFont(size=12, weight="bold"),
+        )
+        self.page_badge.pack(side="left", padx=(0, 10))
+
+        self.language_buttons = {}
+        for language, label in (("en", "EN"), ("ko", "한국어")):
+            button = ctk.CTkButton(
+                actions,
+                text=label,
+                width=54,
+                height=30,
+                corner_radius=15,
+                font=ctk.CTkFont(size=11, weight="bold"),
+                command=lambda selected=language: self._set_language(selected),
+            )
+            button.pack(side="left", padx=(0, 5))
+            self.language_buttons[language] = button
+
+    def _build_form(self):
+        self.scrollable = ctk.CTkScrollableFrame(
+            self,
+            fg_color=COLORS["background"],
+            corner_radius=0,
+        )
+        self.scrollable.pack(fill="both", expand=True)
+
+        content = ctk.CTkFrame(self.scrollable, fg_color="transparent")
+        content.pack(fill="x", padx=36, pady=24)
+
+        draft_card = self._create_card(content)
+        draft_heading = ctk.CTkFrame(draft_card, fg_color="transparent")
+        draft_heading.pack(fill="x")
+        draft_heading.grid_columnconfigure(0, weight=1)
+        self.draft_title = ctk.CTkLabel(
+            draft_heading,
+            text="",
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=18, weight="bold"),
+            anchor="w",
+        )
+        self.draft_title.grid(row=0, column=0, sticky="w")
+        self.draft_count = ctk.CTkLabel(
+            draft_heading,
+            text="",
+            text_color=COLORS["primary"],
+            font=ctk.CTkFont(size=13, weight="bold"),
+        )
+        self.draft_count.grid(row=0, column=1, sticky="e")
+        self.draft_empty = ctk.CTkLabel(
+            draft_card,
+            text="",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=13),
+            anchor="w",
+        )
+        self.draft_empty.pack(fill="x", pady=(10, 0))
+
+        type_card = self._create_card(content)
+        self.type_title = ctk.CTkLabel(
+            type_card,
+            text="",
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=18, weight="bold"),
+            anchor="w",
+        )
+        self.type_title.pack(anchor="w")
+        self.type_description = ctk.CTkLabel(
+            type_card,
+            text="",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=13),
+            anchor="w",
+        )
+        self.type_description.pack(anchor="w", pady=(4, 14))
+
+        type_row = ctk.CTkFrame(type_card, fg_color="transparent")
+        type_row.pack(fill="x")
+        for column, (kind, label_key) in enumerate(
+            (
+                ("text", "type_text"),
+                ("audio", "type_audio"),
+                ("image", "type_image"),
+            )
+        ):
+            type_row.grid_columnconfigure(column, weight=1)
+            button = ctk.CTkButton(
+                type_row,
+                text="",
+                height=42,
+                corner_radius=8,
+                border_width=1,
+                command=lambda selected=kind: self._set_question_type(selected),
+            )
+            button.grid(
+                row=0,
+                column=column,
+                sticky="ew",
+                padx=(0 if column == 0 else 6, 0 if column == 2 else 6),
+            )
+            self.type_buttons[kind] = (button, label_key)
+
+        details_card = self._create_card(content)
+        self.details_title = ctk.CTkLabel(
+            details_card,
+            text="",
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=18, weight="bold"),
+            anchor="w",
+        )
+        self.details_title.pack(anchor="w", pady=(0, 14))
+
+        self.media_row = ctk.CTkFrame(
+            details_card,
+            fg_color=COLORS["surface_low"],
+            border_width=1,
+            border_color=COLORS["border"],
+            corner_radius=8,
+        )
+        media_text = ctk.CTkFrame(self.media_row, fg_color="transparent")
+        media_text.pack(side="left", padx=14, pady=10)
+        self.media_label = ctk.CTkLabel(
+            media_text,
+            text="",
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=14, weight="bold"),
+            anchor="w",
+        )
+        self.media_label.pack(anchor="w")
+        self.media_filename = ctk.CTkLabel(
+            media_text,
+            text="",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=12),
+            anchor="w",
+        )
+        self.media_filename.pack(anchor="w", pady=(2, 0))
+        self.media_button = ctk.CTkButton(
+            self.media_row,
+            text="",
+            width=170,
+            height=34,
+            fg_color=COLORS["surface"],
+            hover_color=COLORS["surface_hover"],
+            text_color=COLORS["text"],
+            border_width=1,
+            border_color=COLORS["border"],
+            command=self._show_prototype_notice,
+        )
+        self.media_button.pack(side="right", padx=12, pady=10)
+
+        prompt_group = ctk.CTkFrame(details_card, fg_color="transparent")
+        prompt_group.pack(fill="x", pady=(16, 0))
+        self.prompt_label = ctk.CTkLabel(
+            prompt_group,
+            text="",
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=14, weight="bold"),
+            anchor="w",
+        )
+        self.prompt_label.pack(anchor="w", pady=(0, 6))
+        self.prompt_input = ctk.CTkTextbox(
+            prompt_group,
+            height=70,
+            corner_radius=8,
+            border_width=1,
+            border_color=COLORS["border"],
+            fg_color=COLORS["surface"],
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=13),
+            wrap="word",
+        )
+        self.prompt_input.pack(fill="x")
+        self.prompt_input.bind("<FocusIn>", self._clear_prompt_placeholder)
+        self.prompt_input.bind("<FocusOut>", self._restore_prompt_placeholder)
+
+        choices_header = ctk.CTkFrame(details_card, fg_color="transparent")
+        choices_header.pack(fill="x", pady=(16, 8))
+        self.choices_label = ctk.CTkLabel(
+            choices_header,
+            text="",
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=14, weight="bold"),
+            anchor="w",
+        )
+        self.choices_label.pack(side="left")
+        self.choices_hint = ctk.CTkLabel(
+            choices_header,
+            text="",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=12),
+        )
+        self.choices_hint.pack(side="right")
+
+        choices_grid = ctk.CTkFrame(details_card, fg_color="transparent")
+        choices_grid.pack(fill="x")
+        choices_grid.grid_columnconfigure((0, 1), weight=1)
+        for index in range(4):
+            row, column = divmod(index, 2)
+            option_card = ctk.CTkFrame(
+                choices_grid,
+                fg_color=COLORS["surface_low"],
+                border_width=1,
+                border_color=COLORS["border"],
+                corner_radius=8,
+            )
+            option_card.grid(
+                row=row,
+                column=column,
+                sticky="ew",
+                padx=(0 if column == 0 else 6, 0 if column == 1 else 6),
+                pady=5,
+            )
+            ctk.CTkRadioButton(
+                option_card,
+                text="",
+                variable=self.correct_answer,
+                value=index + 1,
+                width=20,
+                fg_color=COLORS["primary"],
+                hover_color=COLORS["primary_hover"],
+            ).pack(side="left", padx=(10, 6), pady=11)
+            entry = ctk.CTkEntry(
+                option_card,
+                height=38,
+                border_width=1,
+                border_color=COLORS["border"],
+                corner_radius=6,
+                fg_color=COLORS["surface"],
+                text_color=COLORS["text"],
+                placeholder_text_color=COLORS["text_muted"],
+                font=ctk.CTkFont(size=14),
+            )
+            entry.pack(side="left", fill="x", expand=True, padx=(0, 8), pady=5)
+            self.option_entries.append(entry)
+
+        self.notice_label = ctk.CTkLabel(
+            details_card,
+            text="",
+            text_color=COLORS["primary"],
+            font=ctk.CTkFont(size=12),
+            anchor="w",
+        )
+        self.notice_label.pack(fill="x", pady=(8, 0))
+        self.save_question_button = ctk.CTkButton(
+            details_card,
+            text="",
+            height=42,
+            fg_color=COLORS["primary"],
+            hover_color=COLORS["primary_hover"],
+            text_color=COLORS["surface"],
+            font=ctk.CTkFont(size=14, weight="bold"),
+            command=self._show_prototype_notice,
+        )
+        self.save_question_button.pack(anchor="e", pady=(12, 0))
+
+    def _build_footer(self):
+        footer = ctk.CTkFrame(
+            self,
+            height=68,
+            corner_radius=0,
+            border_width=1,
+            border_color=COLORS["border"],
+            fg_color=COLORS["surface"],
+        )
+        footer.pack(fill="x")
+        footer.pack_propagate(False)
+        self.save_quiz_button = ctk.CTkButton(
+            footer,
+            text="",
+            width=150,
+            height=42,
+            fg_color=COLORS["primary"],
+            hover_color=COLORS["primary_hover"],
+            text_color=COLORS["surface"],
+            font=ctk.CTkFont(size=14, weight="bold"),
+            command=self._open_save_quiz_dialog,
+        )
+        self.save_quiz_button.pack(side="right", padx=28, pady=12)
+
+    @staticmethod
+    def _create_card(parent):
+        card = ctk.CTkFrame(
+            parent,
+            fg_color=COLORS["surface"],
+            border_width=1,
+            border_color=COLORS["border"],
+            corner_radius=12,
+        )
+        card.pack(fill="x", pady=(0, 14), padx=2)
+        inner = ctk.CTkFrame(card, fg_color="transparent")
+        inner.pack(fill="x", padx=20, pady=18)
+        return inner
+
+    def _apply_language(self):
+        text = ADD_QUIZ_TEXT[self.language]
+        self.back_button.configure(text=text["back"])
+        self.page_title.configure(text=text["title"])
+        self.page_badge.configure(text=text["badge"])
+        self.draft_title.configure(text=text["draft_title"])
+        self.draft_count.configure(text=text["draft_count"])
+        self.draft_empty.configure(text=text["draft_empty"])
+        self.type_title.configure(text=text["type_title"])
+        self.type_description.configure(text=text["type_description"])
+        self.details_title.configure(text=text["details_title"])
+        self.prompt_label.configure(text=text["prompt"])
+        self.choices_label.configure(text=text["choices"])
+        self.choices_hint.configure(text=text["choices_hint"])
+        self.save_question_button.configure(text=text["save_question"])
+        self.save_quiz_button.configure(text=text["save_quiz"])
+
+        for index, entry in enumerate(self.option_entries, start=1):
+            entry.configure(placeholder_text=f"{text['option']} {index}")
+
+        if self.prompt_is_placeholder:
+            self._set_prompt_placeholder(text["prompt_placeholder"])
+
+        for language, button in self.language_buttons.items():
+            active = language == self.language
+            button.configure(
+                fg_color=COLORS["primary"] if active else COLORS["surface_low"],
+                hover_color=COLORS["primary_hover"] if active else COLORS["surface_hover"],
+                text_color=COLORS["surface"] if active else COLORS["text_muted"],
+                border_width=0 if active else 1,
+                border_color=COLORS["border"],
+            )
+
+        for kind, (button, label_key) in self.type_buttons.items():
+            active = kind == self.question_type
+            button.configure(
+                text=text[label_key],
+                fg_color="#C8E7D7" if active else COLORS["surface_low"],
+                hover_color="#C8E7D7" if active else COLORS["surface_hover"],
+                text_color="#1B352B" if active else COLORS["text"],
+                border_width=2 if active else 1,
+                border_color=COLORS["primary"] if active else COLORS["border"],
+            )
+
+        self._update_media_row(text)
+
+    def _set_language(self, language):
+        self.language = language
+        self.app._set_language(language)
+        self._apply_language()
+
+    def _set_question_type(self, question_type):
+        self.question_type = question_type
+        self._apply_language()
+
+    def _update_media_row(self, text):
+        if self.question_type == "text":
+            self.media_row.pack_forget()
+            return
+
+        if not self.media_row.winfo_manager():
+            self.media_row.pack(fill="x", before=self.prompt_input.master, pady=(0, 0))
+
+        is_audio = self.question_type == "audio"
+        self.media_label.configure(
+            text=text["audio_file"] if is_audio else text["image_file"]
+        )
+        self.media_filename.configure(text=text["no_file"])
+        self.media_button.configure(
+            text=text["choose_audio"] if is_audio else text["choose_image"]
+        )
+
+    def _set_prompt_placeholder(self, placeholder):
+        self.prompt_input.delete("1.0", "end")
+        self.prompt_input.insert("1.0", placeholder)
+        self.prompt_input.configure(text_color=COLORS["text_muted"])
+        self.prompt_is_placeholder = True
+
+    def _clear_prompt_placeholder(self, _event=None):
+        if self.prompt_is_placeholder:
+            self.prompt_input.delete("1.0", "end")
+            self.prompt_input.configure(text_color=COLORS["text"])
+            self.prompt_is_placeholder = False
+
+    def _restore_prompt_placeholder(self, _event=None):
+        if not self.prompt_input.get("1.0", "end-1c").strip():
+            self._set_prompt_placeholder(
+                ADD_QUIZ_TEXT[self.language]["prompt_placeholder"]
+            )
+
+    def _show_prototype_notice(self):
+        self.notice_label.configure(
+            text=ADD_QUIZ_TEXT[self.language]["prototype_notice"]
+        )
+
+    def _open_save_quiz_dialog(self):
+        text = ADD_QUIZ_TEXT[self.language]
+        dialog = ctk.CTkToplevel(self)
+        dialog.title(text["save_quiz"])
+        dialog.geometry("480x570")
+        dialog.transient(self.app)
+        dialog.grab_set()
+        dialog.configure(fg_color=COLORS["background"])
+        dialog.grid_columnconfigure(0, weight=1)
+
+        card = ctk.CTkFrame(
+            dialog,
+            fg_color=COLORS["surface"],
+            border_width=1,
+            border_color=COLORS["border"],
+            corner_radius=12,
+        )
+        card.grid(row=0, column=0, padx=24, pady=24, sticky="nsew")
+        card.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(
+            card,
+            text=text["save_quiz"],
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=22, weight="bold"),
+        ).grid(row=0, column=0, padx=24, pady=(24, 18), sticky="w")
+
+        fields = (
+            ("quiz_name", "quiz_name_placeholder"),
+            ("author", "author_placeholder"),
+            ("tags", "tags_placeholder"),
+        )
+        for row, (label_key, placeholder_key) in enumerate(fields, start=1):
+            ctk.CTkLabel(
+                card,
+                text=text[label_key],
+                text_color=COLORS["text"],
+                font=ctk.CTkFont(size=13, weight="bold"),
+            ).grid(row=row * 2 - 1, column=0, padx=24, pady=(6, 4), sticky="w")
+            ctk.CTkEntry(
+                card,
+                height=40,
+                placeholder_text=text[placeholder_key],
+                fg_color=COLORS["surface_low"],
+                border_color=COLORS["border"],
+            ).grid(
+                row=row * 2,
+                column=0,
+                padx=24,
+                pady=(0, 8),
+                sticky="ew",
+            )
+
+        ctk.CTkLabel(
+            card,
+            text=text["cover"],
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=13, weight="bold"),
+        ).grid(row=7, column=0, padx=24, pady=(8, 4), sticky="w")
+        cover_row = ctk.CTkFrame(card, fg_color=COLORS["surface_low"])
+        cover_row.grid(row=8, column=0, padx=24, pady=(0, 18), sticky="ew")
+        ctk.CTkLabel(
+            cover_row,
+            text=text["no_file"],
+            text_color=COLORS["text_muted"],
+        ).pack(side="left", padx=10, pady=10)
+        ctk.CTkButton(
+            cover_row,
+            text=text["upload"],
+            width=120,
+            command=self._show_prototype_notice,
+        ).pack(side="right", padx=8, pady=6)
+
+        actions = ctk.CTkFrame(card, fg_color="transparent")
+        actions.grid(row=9, column=0, padx=24, pady=(4, 20), sticky="e")
+        ctk.CTkButton(
+            actions,
+            text=text["cancel"],
+            fg_color=COLORS["surface_low"],
+            hover_color=COLORS["surface_hover"],
+            text_color=COLORS["text"],
+            border_width=1,
+            border_color=COLORS["border"],
+            command=dialog.destroy,
+        ).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(
+            actions,
+            text=text["save_quiz"],
+            fg_color=COLORS["primary"],
+            hover_color=COLORS["primary_hover"],
+            command=lambda: self._finish_visual_save(dialog),
+        ).pack(side="left")
+
+    def _finish_visual_save(self, dialog):
+        dialog.destroy()
+        self._show_prototype_notice()
 
 
 if __name__ == "__main__":
