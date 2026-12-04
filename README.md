@@ -52,9 +52,9 @@ python -m unittest discover -s tests
 - GUI: bilingual main menu with consistently sized icons, plus an Add Quiz
   editor prototype with question types, four answer fields, and a quiz details
   dialog. The form is visual only and does not save data yet.
-- GUI: bilingual Play Quiz screen prototype with a question card, audio placeholder,
-  progress and score display, and selectable answer choices. Gameplay, audio, and
-  score tracking are not connected yet.
+- GUI: bilingual Play Quiz screen loads saved questions, checks selected answers,
+  tracks the session score, and saves a new best score to `state.json`. Audio
+  playback is not connected.
 - GUI: bilingual Quiz List shows named collections from `quiz_packs` in
   `state.json`. Its details dialog has Play, Back, and confirmation-protected
   Delete Quiz actions. Starting a collection is not connected yet.
@@ -68,7 +68,8 @@ python -m unittest discover -s tests
 - `Quiz` represents a question, its four choices, and its answer.
 - `QuizGame` manages the menu, quizzes, scores, and saved data.
 - `SoriQuizApp` displays the optional graphical main menu and routes to the GUI screens.
-- `AddQuizFrame` and `PlayQuizFrame` display visual-only GUI prototypes.
+- `AddQuizFrame` is a visual-only prototype; `PlayQuizFrame` runs quizzes and
+  saves new best scores through `QuizGame`.
 - `QuizListFrame` displays saved collections and uses `QuizGame` to persist deletions.
 - `CheckScoreFrame` displays the bilingual sample scoreboard.
 

@@ -126,45 +126,61 @@ ADD_QUIZ_TEXT = {
 PLAY_QUIZ_TEXT = {
     "en": {
         "back": "Main Menu",
-        "progress": "Question 1 / 5",
-        "score": "Score: 0",
-        "badge": "Guess the Song",
+        "progress": "Question {current} / {total}",
+        "complete": "Quiz Complete",
+        "no_questions_progress": "Question 0 / 0",
+        "score": "Score: {score}",
+        "badge": "K-Pop Quiz",
         "audio_title": "Audio Preview",
-        "audio_description": "Audio playback will be connected later.",
-        "audio_ready": "No track selected",
+        "audio_description": "Audio playback is not available for these questions yet.",
+        "audio_ready": "No audio track is attached to this question.",
+        "audio_unavailable": "Audio is not available for this question.",
         "play_audio": "Play Audio",
-        "prompt": "Which iconic K-Pop song is playing on this vinyl clip?",
-        "options": (
-            "Spring Day — BTS",
-            "Love Scenario — iKON",
-            "Ditto — NewJeans",
-            "Cheer Up — TWICE",
-        ),
         "choose_hint": "Choose one of the four answers above.",
-        "selected_hint": "Answer selected. Correctness is not connected yet.",
+        "correct_feedback": "Correct!",
+        "incorrect_feedback": "Incorrect. Correct answer: {answer}",
         "next": "Next Question",
-        "next_hint": "Question flow and scoring will be connected later.",
+        "finish": "See Results",
+        "no_questions": "There are no questions available to play.",
+        "result_title": "Quiz Complete!",
+        "result_score": "Your Score: {score} / {total}",
+        "best_score": "Best Score: {score} / {total}",
+        "new_best": "New best score saved!",
+        "no_new_best": "Your best score is still {score}. Keep playing!",
+        "save_failed_title": "Score Not Saved",
+        "save_failed": "Could not save your score to state.json. Check the file and try again.",
+        "save_failed_result": "Your new best score could not be saved.",
+        "replay": "Play Again",
+        "result_back": "Main Menu",
     },
     "ko": {
         "back": "메인 메뉴",
-        "progress": "문제 1 / 5",
-        "score": "점수: 0",
-        "badge": "노래 맞히기",
+        "progress": "문제 {current} / {total}",
+        "complete": "퀴즈 완료",
+        "no_questions_progress": "문제 0 / 0",
+        "score": "점수: {score}",
+        "badge": "K-Pop 퀴즈",
         "audio_title": "오디오 미리보기",
-        "audio_description": "오디오 재생 기능은 나중에 연결됩니다.",
-        "audio_ready": "선택된 트랙 없음",
+        "audio_description": "이 문제에는 아직 오디오 재생 기능이 없습니다.",
+        "audio_ready": "첨부된 오디오 트랙이 없습니다.",
+        "audio_unavailable": "이 문제에는 재생할 오디오가 없습니다.",
         "play_audio": "오디오 재생",
-        "prompt": "이 바이닐 클립에서 재생되는 K-Pop 곡은 무엇일까요?",
-        "options": (
-            "Spring Day — BTS",
-            "Love Scenario — iKON",
-            "Ditto — NewJeans",
-            "Cheer Up — TWICE",
-        ),
         "choose_hint": "위의 네 가지 보기 중 하나를 선택하세요.",
-        "selected_hint": "답을 선택했습니다. 정답 확인 기능은 아직 연결되지 않았습니다.",
+        "correct_feedback": "정답입니다!",
+        "incorrect_feedback": "오답입니다. 정답: {answer}",
         "next": "다음 문제",
-        "next_hint": "문제 진행과 점수 계산은 나중에 연결됩니다.",
+        "finish": "결과 보기",
+        "no_questions": "플레이할 문제가 없습니다.",
+        "result_title": "퀴즈 완료!",
+        "result_score": "내 점수: {score} / {total}",
+        "best_score": "최고 점수: {score} / {total}",
+        "new_best": "새 최고 점수가 저장되었습니다!",
+        "no_new_best": "최고 점수는 {score}점입니다. 다시 도전해 보세요!",
+        "save_failed_title": "점수를 저장하지 못했습니다",
+        "save_failed": "state.json에 점수를 저장할 수 없습니다. 파일을 확인한 후 다시 시도하세요.",
+        "save_failed_result": "새 최고 점수를 저장하지 못했습니다.",
+        "replay": "다시 하기",
+        "result_back": "메인 메뉴",
     },
 }
 
@@ -1047,11 +1063,20 @@ class PlayQuizFrame(ctk.CTkFrame):
         super().__init__(app, fg_color=COLORS["background"])
         self.app = app
         self.language = app.language
+        self.quiz_game = QuizGame()
+        self.question_index = 0
+        self.current_score = 0
         self.selected_answer = None
+        self.answer_locked = False
+        self.last_answer_correct = None
+        self.quiz_finished = False
+        self.new_best_saved = False
+        self.save_failed = False
         self.answer_buttons = []
 
         self._build_header()
         self._build_question_card()
+        self._build_result_card()
         self._apply_language()
 
     def _build_header(self):
@@ -1098,7 +1123,7 @@ class PlayQuizFrame(ctk.CTkFrame):
             progress_color=COLORS["primary"],
         )
         self.progress_bar.pack(fill="x")
-        self.progress_bar.set(0.2)
+        self.progress_bar.set(0)
 
         actions = ctk.CTkFrame(header, fg_color="transparent")
         actions.grid(row=0, column=2, padx=24, pady=16, sticky="e")
@@ -1128,21 +1153,22 @@ class PlayQuizFrame(ctk.CTkFrame):
             self.language_buttons[language] = button
 
     def _build_question_card(self):
-        content = ctk.CTkScrollableFrame(
+        self.content = ctk.CTkScrollableFrame(
             self,
             fg_color=COLORS["background"],
             corner_radius=0,
         )
-        content.pack(fill="both", expand=True)
+        self.content.pack(fill="both", expand=True)
 
-        card = ctk.CTkFrame(
-            content,
+        self.question_card = ctk.CTkFrame(
+            self.content,
             fg_color=COLORS["surface"],
             border_width=1,
             border_color=COLORS["border"],
             corner_radius=14,
         )
-        card.pack(fill="x", padx=48, pady=28)
+        self.question_card.pack(fill="x", padx=48, pady=28)
+        card = self.question_card
         card.grid_columnconfigure(0, weight=1)
 
         meta = ctk.CTkFrame(card, fg_color="transparent")
@@ -1279,15 +1305,6 @@ class PlayQuizFrame(ctk.CTkFrame):
         )
         self.feedback_label.pack(fill="x", padx=24, pady=(12, 8))
 
-        self.notice_label = ctk.CTkLabel(
-            card,
-            text="",
-            text_color=COLORS["primary"],
-            font=ctk.CTkFont(size=12),
-            anchor="w",
-        )
-        self.notice_label.pack(fill="x", padx=24)
-
         self.next_button = ctk.CTkButton(
             card,
             text="",
@@ -1298,33 +1315,161 @@ class PlayQuizFrame(ctk.CTkFrame):
             hover_color="#E6E9E7",
             text_color=COLORS["text_muted"],
             font=ctk.CTkFont(size=14, weight="bold"),
-            command=self._show_next_notice,
+            command=self._advance_quiz,
         )
         self.next_button.pack(anchor="e", padx=24, pady=(10, 22))
+
+    def _build_result_card(self):
+        self.result_card = ctk.CTkFrame(
+            self.content,
+            fg_color=COLORS["surface"],
+            border_width=1,
+            border_color=COLORS["border"],
+            corner_radius=14,
+        )
+        self.result_title = ctk.CTkLabel(
+            self.result_card,
+            text="",
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=26, weight="bold"),
+        )
+        self.result_title.pack(padx=28, pady=(34, 18))
+
+        self.result_score_label = ctk.CTkLabel(
+            self.result_card,
+            text="",
+            text_color=COLORS["primary"],
+            font=ctk.CTkFont(size=22, weight="bold"),
+        )
+        self.result_score_label.pack(padx=28, pady=8)
+
+        self.result_best_score_label = ctk.CTkLabel(
+            self.result_card,
+            text="",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=15),
+        )
+        self.result_best_score_label.pack(padx=28, pady=8)
+
+        self.result_status_label = ctk.CTkLabel(
+            self.result_card,
+            text="",
+            text_color=COLORS["primary"],
+            font=ctk.CTkFont(size=14, weight="bold"),
+            wraplength=620,
+        )
+        self.result_status_label.pack(padx=28, pady=12)
+
+        buttons = ctk.CTkFrame(self.result_card, fg_color="transparent")
+        buttons.pack(fill="x", padx=28, pady=(12, 30))
+        self.replay_button = ctk.CTkButton(
+            buttons,
+            text="",
+            width=150,
+            height=42,
+            fg_color=COLORS["primary"],
+            hover_color=COLORS["primary_hover"],
+            text_color=COLORS["surface"],
+            command=self._restart_quiz,
+        )
+        self.replay_button.pack(side="left")
+
+        self.result_back_button = ctk.CTkButton(
+            buttons,
+            text="",
+            width=150,
+            height=42,
+            fg_color=COLORS["surface_low"],
+            hover_color=COLORS["surface_hover"],
+            text_color=COLORS["text"],
+            border_width=1,
+            border_color=COLORS["border"],
+            command=self.app._show_main_menu,
+        )
+        self.result_back_button.pack(side="right")
 
     def _apply_language(self):
         text = PLAY_QUIZ_TEXT[self.language]
         self.back_button.configure(text=text["back"])
-        self.progress_label.configure(text=text["progress"])
-        self.score_label.configure(text=text["score"])
+        total_questions = len(self.quiz_game.quizzes)
+        if self.quiz_finished:
+            self.progress_label.configure(text=text["complete"])
+            self.progress_bar.set(1 if total_questions else 0)
+        elif total_questions:
+            self.progress_label.configure(
+                text=text["progress"].format(
+                    current=self.question_index + 1,
+                    total=total_questions,
+                )
+            )
+            self.progress_bar.set((self.question_index + 1) / total_questions)
+        else:
+            self.progress_label.configure(text=text["no_questions_progress"])
+            self.progress_bar.set(0)
+        self.score_label.configure(
+            text=text["score"].format(score=self.current_score)
+        )
         self.question_badge.configure(text=text["badge"])
         self.audio_title.configure(text=text["audio_title"])
         self.audio_description.configure(text=text["audio_description"])
         self.audio_status.configure(text=text["audio_ready"])
         self.audio_button.configure(text=text["play_audio"])
-        self.question_label.configure(text=text["prompt"])
-        self.feedback_label.configure(
-            text=text["selected_hint"]
-            if self.selected_answer is not None
-            else text["choose_hint"]
-        )
-        self.next_button.configure(text=text["next"])
+        current_quiz = self._current_quiz()
+        if current_quiz is None:
+            self.question_label.configure(text=text["no_questions"])
+            self.feedback_label.configure(text="")
+        else:
+            self.question_label.configure(text=current_quiz.question)
+            self.feedback_label.configure(text=self._feedback_text(text))
 
-        for index, (button, option) in enumerate(
-            zip(self.answer_buttons, text["options"])
-        ):
-            button.configure(text=f"{chr(65 + index)}.  {option}")
-            self._style_answer_button(button, index == self.selected_answer)
+        for index, button in enumerate(self.answer_buttons):
+            if current_quiz is not None and index < len(current_quiz.choices):
+                button.configure(
+                    text=f"{chr(65 + index)}.  {current_quiz.choices[index]}",
+                    state="disabled" if self.answer_locked else "normal",
+                )
+            else:
+                button.configure(text="", state="disabled")
+            self._style_answer_button(button, index)
+
+        can_advance = self.answer_locked and not self.quiz_finished
+        is_last_question = (
+            total_questions > 0 and self.question_index == total_questions - 1
+        )
+        self.next_button.configure(
+            text=text["finish"] if is_last_question else text["next"],
+            state="normal" if can_advance else "disabled",
+            fg_color=COLORS["primary"] if can_advance else "#E6E9E7",
+            hover_color=(
+                COLORS["primary_hover"] if can_advance else "#E6E9E7"
+            ),
+            text_color=COLORS["surface"] if can_advance else COLORS["text_muted"],
+        )
+
+        self.result_title.configure(text=text["result_title"])
+        self.result_score_label.configure(
+            text=text["result_score"].format(
+                score=self.current_score,
+                total=total_questions,
+            )
+        )
+        self.result_best_score_label.configure(
+            text=text["best_score"].format(
+                score=self.quiz_game.best_score,
+                total=total_questions,
+            )
+        )
+        if self.save_failed:
+            result_status = text["save_failed_result"]
+        elif self.new_best_saved:
+            result_status = text["new_best"]
+        else:
+            result_status = text["no_new_best"].format(
+                score=self.quiz_game.best_score
+            )
+        self.result_status_label.configure(text=result_status)
+        self.replay_button.configure(text=text["replay"])
+        self.result_back_button.configure(text=text["result_back"])
 
         for language, button in self.language_buttons.items():
             active = language == self.language
@@ -1341,39 +1486,124 @@ class PlayQuizFrame(ctk.CTkFrame):
         self.app._set_language(language)
         self._apply_language()
 
-    def _style_answer_button(self, button, selected):
+    def _current_quiz(self):
+        if not self.quiz_game.quizzes or self.quiz_finished:
+            return None
+        return self.quiz_game.quizzes[self.question_index]
+
+    def _feedback_text(self, text):
+        if not self.answer_locked:
+            return text["choose_hint"]
+        if self.last_answer_correct:
+            return text["correct_feedback"]
+
+        quiz = self._current_quiz()
+        if quiz is not None and 1 <= quiz.answer <= len(quiz.choices):
+            answer = quiz.choices[quiz.answer - 1]
+            return text["incorrect_feedback"].format(answer=answer)
+        return text["incorrect_feedback"].format(answer="?")
+
+    def _style_answer_button(self, button, index):
+        quiz = self._current_quiz()
+        is_correct_choice = (
+            quiz is not None
+            and 1 <= quiz.answer <= len(quiz.choices)
+            and index == quiz.answer - 1
+        )
+        if self.answer_locked and quiz is not None:
+            if is_correct_choice:
+                fg_color = "#C8E7D7"
+                text_color = "#1B352B"
+                border_color = COLORS["primary"]
+            elif index == self.selected_answer:
+                fg_color = COLORS["error_hover"]
+                text_color = COLORS["error"]
+                border_color = COLORS["error"]
+            else:
+                fg_color = COLORS["surface_low"]
+                text_color = COLORS["text_muted"]
+                border_color = COLORS["border"]
+        else:
+            fg_color = COLORS["surface_low"]
+            text_color = COLORS["text"]
+            border_color = COLORS["border"]
+
         button.configure(
-            fg_color="#C8E7D7" if selected else COLORS["surface_low"],
-            hover_color="#C8E7D7" if selected else COLORS["surface_hover"],
-            text_color="#1B352B" if selected else COLORS["text"],
-            border_width=2 if selected else 1,
-            border_color=COLORS["primary"] if selected else COLORS["border"],
+            fg_color=fg_color,
+            hover_color=fg_color if self.answer_locked else COLORS["surface_hover"],
+            text_color=text_color,
+            border_width=(
+                2
+                if self.answer_locked
+                and (index == self.selected_answer or is_correct_choice)
+                else 1
+            ),
+            border_color=border_color,
         )
 
     def _select_answer(self, selected):
+        quiz = self._current_quiz()
+        if self.answer_locked or quiz is None or selected >= len(quiz.choices):
+            return
+
         self.selected_answer = selected
-        for index, button in enumerate(self.answer_buttons):
-            self._style_answer_button(button, index == selected)
-        self.feedback_label.configure(
-            text=PLAY_QUIZ_TEXT[self.language]["selected_hint"]
-        )
-        self.next_button.configure(
-            state="normal",
-            fg_color=COLORS["primary"],
-            hover_color=COLORS["primary_hover"],
-            text_color=COLORS["surface"],
-        )
-        self.notice_label.configure(text="")
+        self.answer_locked = True
+        self.last_answer_correct = quiz.check_answer(selected + 1)
+        if self.last_answer_correct:
+            self.current_score += 1
+        self._apply_language()
 
     def _show_audio_notice(self):
         self.audio_status.configure(
-            text=PLAY_QUIZ_TEXT[self.language]["audio_description"]
+            text=PLAY_QUIZ_TEXT[self.language]["audio_unavailable"]
         )
 
-    def _show_next_notice(self):
-        self.notice_label.configure(
-            text=PLAY_QUIZ_TEXT[self.language]["next_hint"]
-        )
+    def _advance_quiz(self):
+        if not self.answer_locked or self.quiz_finished:
+            return
+        if self.question_index + 1 < len(self.quiz_game.quizzes):
+            self.question_index += 1
+            self.selected_answer = None
+            self.answer_locked = False
+            self.last_answer_correct = None
+            self._apply_language()
+            return
+        self._finish_quiz()
+
+    def _finish_quiz(self):
+        if self.quiz_finished or not self.quiz_game.quizzes:
+            return
+
+        self.quiz_finished = True
+        if self.current_score > self.quiz_game.best_score:
+            self.new_best_saved = self.quiz_game.update_best_score(
+                self.current_score
+            )
+            self.save_failed = not self.new_best_saved
+            if self.save_failed:
+                text = PLAY_QUIZ_TEXT[self.language]
+                messagebox.showerror(
+                    text["save_failed_title"],
+                    text["save_failed"],
+                    parent=self,
+                )
+
+        self.question_card.pack_forget()
+        self.result_card.pack(fill="x", padx=48, pady=48)
+        self._apply_language()
+
+    def _restart_quiz(self):
+        self.question_index = 0
+        self.current_score = 0
+        self.selected_answer = None
+        self.answer_locked = False
+        self.last_answer_correct = None
+        self.quiz_finished = False
+        self.new_best_saved = False
+        self.save_failed = False
+        self.result_card.pack_forget()
+        self.question_card.pack(fill="x", padx=48, pady=28)
+        self._apply_language()
 
 
 class QuizListFrame(ctk.CTkFrame):

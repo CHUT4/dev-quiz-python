@@ -156,9 +156,10 @@ class QuizGame:
 
         print(f"\nResult: {correct}/{len(self.quizzes)} correct")
         if correct > self.best_score:
-            self.best_score = correct
-            print("New best score!")
-        self.save_state()
+            if self.update_best_score(correct):
+                print("New best score!")
+        else:
+            self.save_state()
 
     def add_quiz(self):
         try:
@@ -213,6 +214,17 @@ class QuizGame:
         except OSError as error:
             print(f"Could not save state.json: {error}")
             return False
+
+    def update_best_score(self, score):
+        if score <= self.best_score:
+            return False
+
+        previous_score = self.best_score
+        self.best_score = score
+        if not self.save_state():
+            self.best_score = previous_score
+            return False
+        return True
 
     def delete_quiz_pack(self, index):
         if not 0 <= index < len(self.quiz_packs):

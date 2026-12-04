@@ -69,5 +69,47 @@ class QuizPackDeletionTests(unittest.TestCase):
         self.assertIn("quiz_packs", migrated_state)
 
 
+class BestScoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.state_file = Path(self.temp_dir.name) / "state.json"
+        state_file_patch = patch.object(QuizGame, "STATE_FILE", self.state_file)
+        state_file_patch.start()
+        self.addCleanup(state_file_patch.stop)
+        self.game = QuizGame()
+
+    def test_update_best_score_persists_record_without_changing_other_data(self):
+        original_quizzes = [quiz.to_dict() for quiz in self.game.quizzes]
+        original_packs = self.game.quiz_packs.copy()
+
+        self.assertTrue(self.game.update_best_score(4))
+
+        with self.state_file.open(encoding="utf-8") as file:
+            saved_state = json.load(file)
+        self.assertEqual(saved_state["best_score"], 4)
+        self.assertEqual(saved_state["quizzes"], original_quizzes)
+        self.assertEqual(saved_state["quiz_packs"], original_packs)
+        self.assertEqual(QuizGame().best_score, 4)
+
+    def test_update_best_score_skips_scores_that_do_not_beat_record(self):
+        self.game.best_score = 3
+
+        with patch.object(self.game, "save_state") as save_state:
+            self.assertFalse(self.game.update_best_score(3))
+            self.assertFalse(self.game.update_best_score(2))
+
+        save_state.assert_not_called()
+        self.assertEqual(self.game.best_score, 3)
+
+    def test_failed_best_score_save_restores_previous_record(self):
+        self.game.best_score = 2
+
+        with patch.object(self.game, "save_state", return_value=False):
+            self.assertFalse(self.game.update_best_score(5))
+
+        self.assertEqual(self.game.best_score, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
