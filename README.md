@@ -37,6 +37,14 @@ python -m pip install -r requirements.txt
 python soriquiz_app.py
 ```
 
+## Run Tests
+
+Run the quiz-state tests with Python's built-in `unittest` runner:
+
+```powershell
+python -m unittest discover -s tests
+```
+
 ## Features
 
 - Terminal quiz: play, add, list, and save quizzes; check the best score.
@@ -47,7 +55,12 @@ python soriquiz_app.py
 - GUI: bilingual Play Quiz screen prototype with a question card, audio placeholder,
   progress and score display, and selectable answer choices. Gameplay, audio, and
   score tracking are not connected yet.
-- The Quiz List and Check Score GUI screens will be added later.
+- GUI: bilingual Quiz List shows named collections from `quiz_packs` in
+  `state.json`. Its details dialog has Play, Back, and confirmation-protected
+  Delete Quiz actions. Starting a collection is not connected yet.
+- GUI: bilingual Check Score scoreboard prototype with podium and additional
+  rankings. Its displayed names and scores are sample data; saved quiz scores
+  are not connected to this screen yet.
 - Five built-in K-pop quiz questions for the terminal game.
 
 ## Code Structure
@@ -56,6 +69,8 @@ python soriquiz_app.py
 - `QuizGame` manages the menu, quizzes, scores, and saved data.
 - `SoriQuizApp` displays the optional graphical main menu and routes to the GUI screens.
 - `AddQuizFrame` and `PlayQuizFrame` display visual-only GUI prototypes.
+- `QuizListFrame` displays saved collections and uses `QuizGame` to persist deletions.
+- `CheckScoreFrame` displays the bilingual sample scoreboard.
 
 ## File Structure
 
@@ -66,6 +81,8 @@ python soriquiz_app.py
 |-- requirements.txt # GUI dependencies
 |-- state.json       # Generated saved quizzes and best score
 |-- README.md        # Project overview and instructions
+|-- tests/
+|   `-- test_quiz_state.py
 |-- .gitignore       # Files Git should not track
 `-- .gitattributes   # Git line-ending settings
 ```
@@ -73,8 +90,11 @@ python soriquiz_app.py
 ## Data File: `state.json`
 
 The game stores `state.json` in the project root using UTF-8 encoding. It
-contains a `quizzes` list and a `best_score`. Each quiz has a question, four
-choices, and an answer number from 1 to 4.
+contains a `quizzes` list, a `quiz_packs` list for the GUI collection cards,
+and a `best_score`. Each quiz has a question, four choices, and an answer
+number from 1 to 4. Each quiz pack stores its bilingual name, author, tags, and
+cover style. Deleting a pack updates only `quiz_packs`, preserving the quiz
+questions and best score.
 
 Example:
 
@@ -87,10 +107,27 @@ Example:
       "answer": 2
     }
   ],
+  "quiz_packs": [
+    {
+      "name": {
+        "en": "Iconic K-Pop & Choice Tracks",
+        "ko": "아이코닉 K-Pop & 추천곡"
+      },
+      "author": "뭐게 Quiz Editorial",
+      "tags": {
+        "en": ["K-Pop", "Guess the Song", "Idol Group"],
+        "ko": ["K-Pop", "노래 맞히기", "아이돌"]
+      },
+      "mark": "K-POP",
+      "color": "#C8E7D7",
+      "text_color": "#1B352B"
+    }
+  ],
   "best_score": 0
 }
 ```
 
 If `state.json` is missing, the game uses its built-in quizzes. If it is
 invalid or cannot be read, the game reports the problem and restores the
-defaults.
+defaults. When an older `state.json` has no `quiz_packs` key, the game adds
+the three default collections while preserving its existing questions and score.

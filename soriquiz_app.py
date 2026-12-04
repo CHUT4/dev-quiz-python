@@ -4,6 +4,8 @@ import tkinter.messagebox as messagebox
 import customtkinter as ctk
 from PIL import Image, ImageDraw
 
+from quiz import QuizGame
+
 
 COLORS = {
     "background": "#F7FAF8",
@@ -165,6 +167,79 @@ PLAY_QUIZ_TEXT = {
         "next_hint": "문제 진행과 점수 계산은 나중에 연결됩니다.",
     },
 }
+
+QUIZ_LIST_TEXT = {
+    "en": {
+        "back": "Main Menu",
+        "title": "Quiz List",
+        "badge": "Collection",
+        "subtitle": "Select a quiz below to view details and start playing.",
+        "author": "Author:",
+        "detail_title": "Quiz Details",
+        "tags": "Quiz Tags",
+        "detail_back": "Back",
+        "detail_play": "Play Quiz",
+        "delete": "Delete Quiz",
+        "delete_title": "Delete Quiz?",
+        "delete_confirm": 'Delete "{name}" permanently?',
+        "delete_success": '"{name}" deleted from the collection.',
+        "delete_failure": "Could not save state.json. The quiz was not deleted.",
+        "empty": "There are no quiz collections yet.",
+        "play_notice": "Starting a quiz is not connected yet.",
+    },
+    "ko": {
+        "back": "메인 메뉴",
+        "title": "퀴즈 목록",
+        "badge": "컬렉션",
+        "subtitle": "아래에서 퀴즈를 선택해 상세 정보를 확인하고 시작하세요.",
+        "author": "제작자:",
+        "detail_title": "퀴즈 상세 정보",
+        "tags": "퀴즈 태그",
+        "detail_back": "뒤로",
+        "detail_play": "퀴즈 시작",
+        "delete": "퀴즈 삭제",
+        "delete_title": "퀴즈 삭제",
+        "delete_confirm": '"{name}" 퀴즈를 영구적으로 삭제하시겠습니까?',
+        "delete_success": '"{name}" 퀴즈가 컬렉션에서 삭제되었습니다.',
+        "delete_failure": "state.json 저장에 실패했습니다. 퀴즈는 삭제되지 않았습니다.",
+        "empty": "퀴즈 컬렉션이 없습니다.",
+        "play_notice": "퀴즈 시작 기능은 아직 연결되지 않았습니다.",
+    },
+}
+
+SCOREBOARD_TEXT = {
+    "en": {
+        "back": "Main Menu",
+        "title": "Scoreboard",
+        "badge": "Rankings",
+        "top": "Top Ranks",
+        "other": "Other Ranks",
+        "unit": "Pts",
+        "sample_note": (
+            "Demo rankings only. Real score data is not connected yet."
+        ),
+    },
+    "ko": {
+        "back": "메인 메뉴",
+        "title": "점수판",
+        "badge": "순위",
+        "top": "상위 랭킹",
+        "other": "기타 순위",
+        "unit": "점",
+        "sample_note": (
+            "현재는 예시 순위입니다. 실제 퀴즈 점수 데이터는 아직 연결되지 않았습니다."
+        ),
+    },
+}
+
+SAMPLE_RANKS = (
+    {"name": "Haechan", "score": 100},
+    {"name": "Minji", "score": 90},
+    {"name": "Joon", "score": 80},
+    {"name": "Sora", "score": 70},
+    {"name": "Doyoung", "score": 60},
+    {"name": "Nadia", "score": 50},
+)
 
 
 class SoriQuizApp(ctk.CTk):
@@ -373,6 +448,14 @@ class SoriQuizApp(ctk.CTk):
             self._open_add_quiz()
             return
 
+        if key == "list":
+            self._open_quiz_list()
+            return
+
+        if key == "score":
+            self._open_check_score()
+            return
+
         if key == "exit":
             text = TRANSLATIONS[self.language]
             if messagebox.askyesno(
@@ -392,6 +475,12 @@ class SoriQuizApp(ctk.CTk):
 
     def _open_play_quiz(self):
         self._open_screen(PlayQuizFrame)
+
+    def _open_quiz_list(self):
+        self._open_screen(QuizListFrame)
+
+    def _open_check_score(self):
+        self._open_screen(CheckScoreFrame)
 
     def _open_screen(self, screen_class):
         if self.active_screen is not None:
@@ -1285,6 +1374,723 @@ class PlayQuizFrame(ctk.CTkFrame):
         self.notice_label.configure(
             text=PLAY_QUIZ_TEXT[self.language]["next_hint"]
         )
+
+
+class QuizListFrame(ctk.CTkFrame):
+    def __init__(self, app):
+        super().__init__(app, fg_color=COLORS["background"])
+        self.app = app
+        self.language = app.language
+        self.quiz_game = QuizGame()
+        self.detail_dialog = None
+        self.selected_pack_index = None
+        self.play_notice_visible = False
+        self.notice_key = None
+        self.notice_pack_name = None
+        self.pack_title_buttons = []
+        self.pack_author_labels = []
+
+        self._build_header()
+        self._build_quiz_list()
+        self._apply_language()
+
+    def _build_header(self):
+        header = ctk.CTkFrame(
+            self,
+            height=76,
+            corner_radius=0,
+            border_width=1,
+            border_color=COLORS["border"],
+            fg_color=COLORS["surface"],
+        )
+        header.pack(fill="x")
+        header.pack_propagate(False)
+        header.grid_columnconfigure(1, weight=1)
+
+        self.back_button = ctk.CTkButton(
+            header,
+            width=140,
+            height=38,
+            fg_color=COLORS["surface_low"],
+            hover_color=COLORS["surface_hover"],
+            text_color=COLORS["text"],
+            border_width=1,
+            border_color=COLORS["border"],
+            command=self.app._show_main_menu,
+        )
+        self.back_button.grid(row=0, column=0, padx=24, pady=18, sticky="w")
+
+        self.page_title = ctk.CTkLabel(
+            header,
+            text="",
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=22, weight="bold"),
+            anchor="w",
+        )
+        self.page_title.grid(row=0, column=1, padx=12, sticky="w")
+
+        actions = ctk.CTkFrame(header, fg_color="transparent")
+        actions.grid(row=0, column=2, padx=24, pady=16, sticky="e")
+        self.page_badge = ctk.CTkLabel(
+            actions,
+            text="",
+            height=30,
+            corner_radius=15,
+            fg_color="#C8E7D7",
+            text_color="#1B352B",
+            font=ctk.CTkFont(size=12, weight="bold"),
+        )
+        self.page_badge.pack(side="left", padx=(0, 10))
+
+        self.language_buttons = {}
+        for language, label in (("en", "EN"), ("ko", "한국어")):
+            button = ctk.CTkButton(
+                actions,
+                text=label,
+                width=54,
+                height=30,
+                corner_radius=15,
+                font=ctk.CTkFont(size=11, weight="bold"),
+                command=lambda selected=language: self._set_language(selected),
+            )
+            button.pack(side="left", padx=(0, 5))
+            self.language_buttons[language] = button
+
+    def _build_quiz_list(self):
+        content = ctk.CTkScrollableFrame(
+            self,
+            fg_color=COLORS["background"],
+            corner_radius=0,
+        )
+        content.pack(fill="both", expand=True)
+
+        section = ctk.CTkFrame(content, fg_color="transparent")
+        section.pack(fill="x", padx=58, pady=30)
+
+        self.subtitle = ctk.CTkLabel(
+            section,
+            text="",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=14),
+            anchor="w",
+            justify="left",
+            wraplength=740,
+        )
+        self.subtitle.pack(fill="x", pady=(0, 14))
+
+        self.status_label = ctk.CTkLabel(
+            section,
+            text="",
+            text_color=COLORS["primary"],
+            font=ctk.CTkFont(size=13),
+            anchor="w",
+        )
+        self.status_label.pack(fill="x", pady=(0, 8))
+
+        self.cards_frame = ctk.CTkFrame(section, fg_color="transparent")
+        self.cards_frame.pack(fill="x")
+        self.empty_label = ctk.CTkLabel(
+            self.cards_frame,
+            text="",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=15),
+            anchor="center",
+        )
+        self._refresh_quiz_list()
+
+    def _refresh_quiz_list(self):
+        for child in self.cards_frame.winfo_children():
+            if child is not self.empty_label:
+                child.destroy()
+
+        self.pack_title_buttons = []
+        self.pack_author_labels = []
+        if not self.quiz_game.quiz_packs:
+            self.empty_label.configure(
+                text=QUIZ_LIST_TEXT[self.language]["empty"]
+            )
+            self.empty_label.pack(fill="x", pady=40)
+            return
+
+        self.empty_label.pack_forget()
+        text = QUIZ_LIST_TEXT[self.language]
+        for index, pack in enumerate(self.quiz_game.quiz_packs):
+            card = ctk.CTkFrame(
+                self.cards_frame,
+                height=112,
+                fg_color=COLORS["surface"],
+                border_width=1,
+                border_color=COLORS["border"],
+                corner_radius=10,
+            )
+            card.pack(fill="x", pady=6)
+            card.pack_propagate(False)
+
+            cover = ctk.CTkFrame(
+                card,
+                width=78,
+                height=78,
+                corner_radius=8,
+                fg_color=pack["color"],
+            )
+            cover.pack(side="left", padx=16, pady=16)
+            cover.pack_propagate(False)
+            ctk.CTkLabel(
+                cover,
+                text=pack["mark"],
+                text_color=pack["text_color"],
+                font=ctk.CTkFont(size=12, weight="bold"),
+            ).place(relx=0.5, rely=0.5, anchor="center")
+
+            details = ctk.CTkFrame(card, fg_color="transparent")
+            details.pack(side="left", fill="both", expand=True, pady=14)
+            title_button = ctk.CTkButton(
+                details,
+                text=pack["name"][self.language],
+                height=36,
+                fg_color="transparent",
+                hover_color=COLORS["surface_hover"],
+                text_color=COLORS["text"],
+                font=ctk.CTkFont(size=16, weight="bold"),
+                anchor="w",
+                command=lambda selected=index: self._open_quiz_details(selected),
+            )
+            title_button.pack(fill="x", anchor="w")
+            author_label = ctk.CTkLabel(
+                details,
+                text=f"{text['author']} {pack['author']}",
+                text_color=COLORS["text_muted"],
+                font=ctk.CTkFont(size=13),
+                anchor="w",
+            )
+            author_label.pack(fill="x", anchor="w")
+            self.pack_title_buttons.append(title_button)
+            self.pack_author_labels.append(author_label)
+
+            ctk.CTkButton(
+                card,
+                text="›",
+                width=38,
+                height=38,
+                fg_color="transparent",
+                hover_color=COLORS["surface_hover"],
+                text_color=COLORS["text_muted"],
+                font=ctk.CTkFont(size=25),
+                command=lambda selected=index: self._open_quiz_details(selected),
+            ).pack(side="right", padx=(0, 14))
+
+    def _apply_language(self):
+        text = QUIZ_LIST_TEXT[self.language]
+        self.back_button.configure(text=text["back"])
+        self.page_title.configure(text=text["title"])
+        self.page_badge.configure(text=text["badge"])
+        self.subtitle.configure(text=text["subtitle"])
+
+        for index, pack in enumerate(self.quiz_game.quiz_packs):
+            self.pack_title_buttons[index].configure(
+                text=pack["name"][self.language]
+            )
+            self.pack_author_labels[index].configure(
+                text=f"{text['author']} {pack['author']}"
+            )
+        self.empty_label.configure(text=text["empty"])
+        self.status_label.configure(
+            text=(
+                text[self.notice_key].format(
+                    name=self.notice_pack_name[self.language]
+                )
+                if self.notice_key
+                else ""
+            )
+        )
+
+        for language, button in self.language_buttons.items():
+            active = language == self.language
+            button.configure(
+                fg_color=COLORS["primary"] if active else COLORS["surface_low"],
+                hover_color=COLORS["primary_hover"] if active else COLORS["surface_hover"],
+                text_color=COLORS["surface"] if active else COLORS["text_muted"],
+                border_width=0 if active else 1,
+                border_color=COLORS["border"],
+            )
+
+        if self.detail_dialog is not None and self.detail_dialog.winfo_exists():
+            self._apply_detail_language()
+
+    def _set_language(self, language):
+        self.language = language
+        self.app._set_language(language)
+        self._apply_language()
+
+    def _open_quiz_details(self, pack_index):
+        self.selected_pack_index = pack_index
+        self.play_notice_visible = False
+        pack = self.quiz_game.quiz_packs[pack_index]
+
+        dialog = ctk.CTkToplevel(self)
+        self.detail_dialog = dialog
+        dialog.title(QUIZ_LIST_TEXT[self.language]["detail_title"])
+        dialog.geometry("540x500")
+        dialog.resizable(False, False)
+        dialog.configure(fg_color=COLORS["background"])
+        dialog.transient(self.app)
+        dialog.grab_set()
+        dialog.protocol("WM_DELETE_WINDOW", self._close_detail_dialog)
+
+        content = ctk.CTkFrame(
+            dialog,
+            fg_color=COLORS["surface"],
+            border_width=1,
+            border_color=COLORS["border"],
+            corner_radius=12,
+        )
+        content.pack(fill="both", expand=True, padx=20, pady=20)
+
+        summary = ctk.CTkFrame(content, fg_color="transparent")
+        summary.pack(fill="x", padx=22, pady=(22, 18))
+        cover = ctk.CTkFrame(
+            summary,
+            width=104,
+            height=104,
+            corner_radius=10,
+            fg_color=pack["color"],
+        )
+        cover.pack(side="left", padx=(0, 18))
+        cover.pack_propagate(False)
+        ctk.CTkLabel(
+            cover,
+            text=pack["mark"],
+            text_color=pack["text_color"],
+            font=ctk.CTkFont(size=16, weight="bold"),
+        ).place(relx=0.5, rely=0.5, anchor="center")
+
+        title_details = ctk.CTkFrame(summary, fg_color="transparent")
+        title_details.pack(side="left", fill="both", expand=True)
+        self.detail_name = ctk.CTkLabel(
+            title_details,
+            text="",
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=18, weight="bold"),
+            justify="left",
+            anchor="w",
+            wraplength=330,
+        )
+        self.detail_name.pack(fill="x", anchor="w", pady=(8, 8))
+
+        self.detail_author = ctk.CTkLabel(
+            title_details,
+            text="",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=13),
+            anchor="w",
+            justify="left",
+            wraplength=330,
+        )
+        self.detail_author.pack(fill="x", anchor="w")
+
+        self.detail_tags_title = ctk.CTkLabel(
+            content,
+            text="",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=12, weight="bold"),
+            anchor="w",
+        )
+        self.detail_tags_title.pack(fill="x", padx=22, pady=(4, 8))
+        self.detail_tags = ctk.CTkFrame(content, fg_color="transparent")
+        self.detail_tags.pack(fill="x", padx=22)
+
+        self.detail_status = ctk.CTkLabel(
+            content,
+            text="",
+            text_color=COLORS["primary"],
+            font=ctk.CTkFont(size=13),
+            anchor="w",
+            wraplength=450,
+        )
+        self.detail_status.pack(fill="x", padx=22, pady=(20, 4))
+
+        buttons = ctk.CTkFrame(content, fg_color="transparent")
+        buttons.pack(side="bottom", fill="x", padx=22, pady=20)
+        self.detail_back_button = ctk.CTkButton(
+            buttons,
+            text="",
+            width=100,
+            height=40,
+            fg_color=COLORS["surface_low"],
+            hover_color=COLORS["surface_hover"],
+            text_color=COLORS["text"],
+            border_width=1,
+            border_color=COLORS["border"],
+            command=self._close_detail_dialog,
+        )
+        self.detail_back_button.pack(side="right", padx=(8, 0))
+        self.detail_play_button = ctk.CTkButton(
+            buttons,
+            text="",
+            width=140,
+            height=40,
+            fg_color=COLORS["primary"],
+            hover_color=COLORS["primary_hover"],
+            text_color=COLORS["surface"],
+            command=self._show_play_notice,
+        )
+        self.detail_play_button.pack(side="right")
+        self.detail_delete_button = ctk.CTkButton(
+            buttons,
+            text="",
+            width=130,
+            height=40,
+            fg_color=COLORS["error"],
+            hover_color=COLORS["error_hover"],
+            text_color=COLORS["surface"],
+            command=self._delete_selected_pack,
+        )
+        self.detail_delete_button.pack(side="left")
+
+        self._apply_detail_language()
+
+    def _apply_detail_language(self):
+        if self.selected_pack_index is None:
+            return
+        text = QUIZ_LIST_TEXT[self.language]
+        pack = self.quiz_game.quiz_packs[self.selected_pack_index]
+        self.detail_dialog.title(text["detail_title"])
+        self.detail_name.configure(text=pack["name"][self.language])
+        self.detail_author.configure(
+            text=f"{text['author']} {pack['author']}"
+        )
+        self.detail_tags_title.configure(text=text["tags"])
+        self.detail_back_button.configure(text=text["detail_back"])
+        self.detail_play_button.configure(text=text["detail_play"])
+        self.detail_delete_button.configure(text=text["delete"])
+        self.detail_status.configure(
+            text=text["play_notice"] if self.play_notice_visible else ""
+        )
+
+        for child in self.detail_tags.winfo_children():
+            child.destroy()
+        for tag in pack["tags"][self.language]:
+            ctk.CTkLabel(
+                self.detail_tags,
+                text=tag,
+                height=28,
+                corner_radius=14,
+                fg_color="#C8E7D7",
+                text_color="#1B352B",
+                font=ctk.CTkFont(size=12),
+            ).pack(side="left", padx=(0, 8), pady=4)
+
+    def _show_play_notice(self):
+        self.play_notice_visible = True
+        self.detail_status.configure(
+            text=QUIZ_LIST_TEXT[self.language]["play_notice"]
+        )
+
+    def _delete_selected_pack(self):
+        if self.selected_pack_index is None:
+            return
+
+        text = QUIZ_LIST_TEXT[self.language]
+        pack = self.quiz_game.quiz_packs[self.selected_pack_index]
+        name = pack["name"][self.language]
+        confirmed = messagebox.askyesno(
+            text["delete_title"],
+            text["delete_confirm"].format(name=name),
+            parent=self.detail_dialog,
+        )
+        if not confirmed:
+            return
+
+        if not self.quiz_game.delete_quiz_pack(self.selected_pack_index):
+            messagebox.showerror(
+                text["delete_title"],
+                text["delete_failure"],
+                parent=self.detail_dialog,
+            )
+            return
+
+        self._close_detail_dialog()
+        self.notice_key = "delete_success"
+        self.notice_pack_name = pack["name"]
+        self._refresh_quiz_list()
+        self._apply_language()
+
+    def _close_detail_dialog(self):
+        if self.detail_dialog is not None:
+            self.detail_dialog.destroy()
+            self.detail_dialog = None
+            self.selected_pack_index = None
+            self.play_notice_visible = False
+
+
+class CheckScoreFrame(ctk.CTkFrame):
+    def __init__(self, app):
+        super().__init__(app, fg_color=COLORS["background"])
+        self.app = app
+        self.language = app.language
+        self.podium_people = {}
+        self.podium_score_labels = {}
+        self.other_score_labels = {}
+
+        self._build_header()
+        self._build_scoreboard()
+        self._apply_language()
+
+    def _build_header(self):
+        header = ctk.CTkFrame(
+            self,
+            height=76,
+            corner_radius=0,
+            border_width=1,
+            border_color=COLORS["border"],
+            fg_color=COLORS["surface"],
+        )
+        header.pack(fill="x")
+        header.pack_propagate(False)
+        header.grid_columnconfigure(1, weight=1)
+
+        self.back_button = ctk.CTkButton(
+            header,
+            width=140,
+            height=38,
+            fg_color=COLORS["surface_low"],
+            hover_color=COLORS["surface_hover"],
+            text_color=COLORS["text"],
+            border_width=1,
+            border_color=COLORS["border"],
+            command=self.app._show_main_menu,
+        )
+        self.back_button.grid(row=0, column=0, padx=24, pady=18, sticky="w")
+
+        self.page_title = ctk.CTkLabel(
+            header,
+            text="",
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=22, weight="bold"),
+            anchor="w",
+        )
+        self.page_title.grid(row=0, column=1, padx=12, sticky="w")
+
+        actions = ctk.CTkFrame(header, fg_color="transparent")
+        actions.grid(row=0, column=2, padx=24, pady=16, sticky="e")
+        self.page_badge = ctk.CTkLabel(
+            actions,
+            text="",
+            height=30,
+            corner_radius=15,
+            fg_color="#F9D8C1",
+            text_color="#5D341D",
+            font=ctk.CTkFont(size=12, weight="bold"),
+        )
+        self.page_badge.pack(side="left", padx=(0, 10))
+
+        self.language_buttons = {}
+        for language, label in (("en", "EN"), ("ko", "한국어")):
+            button = ctk.CTkButton(
+                actions,
+                text=label,
+                width=54,
+                height=30,
+                corner_radius=15,
+                font=ctk.CTkFont(size=11, weight="bold"),
+                command=lambda selected=language: self._set_language(selected),
+            )
+            button.pack(side="left", padx=(0, 5))
+            self.language_buttons[language] = button
+
+    def _build_scoreboard(self):
+        content = ctk.CTkScrollableFrame(
+            self,
+            fg_color=COLORS["background"],
+            corner_radius=0,
+        )
+        content.pack(fill="both", expand=True)
+
+        section = ctk.CTkFrame(content, fg_color="transparent")
+        section.pack(fill="x", padx=72, pady=26)
+
+        self.top_ranks_title = ctk.CTkLabel(
+            section,
+            text="",
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=20, weight="bold"),
+        )
+        self.top_ranks_title.pack(pady=(0, 16))
+
+        podium = ctk.CTkFrame(section, fg_color="transparent")
+        podium.pack(fill="x")
+        for column in range(3):
+            podium.grid_columnconfigure(column, weight=1)
+
+        podium_layout = (
+            (2, 0, 178),
+            (1, 1, 218),
+            (3, 2, 160),
+        )
+        self.podium_name_labels = {}
+        for rank, column, height in podium_layout:
+            person = SAMPLE_RANKS[rank - 1]
+            self.podium_people[rank] = person
+            is_first = rank == 1
+            card = ctk.CTkFrame(
+                podium,
+                height=height,
+                fg_color="#DCEFE5" if is_first else COLORS["surface"],
+                border_width=2 if is_first else 1,
+                border_color=COLORS["primary"] if is_first else COLORS["border"],
+                corner_radius=12,
+            )
+            card.grid(
+                row=0,
+                column=column,
+                sticky="swe",
+                padx=8,
+                pady=(0, 2),
+            )
+            card.grid_propagate(False)
+
+            if is_first:
+                ctk.CTkLabel(
+                    card,
+                    text="★",
+                    text_color=COLORS["primary"],
+                    font=ctk.CTkFont(size=28, weight="bold"),
+                ).pack(pady=(12, 0))
+
+            rank_badge = ctk.CTkLabel(
+                card,
+                text=f"#{rank}",
+                width=58,
+                height=28,
+                corner_radius=14,
+                fg_color=COLORS["primary"] if is_first else COLORS["surface_low"],
+                text_color=COLORS["surface"] if is_first else COLORS["text_muted"],
+                font=ctk.CTkFont(size=12, weight="bold"),
+            )
+            rank_badge.pack(pady=(12, 8) if not is_first else (2, 8))
+
+            name_label = ctk.CTkLabel(
+                card,
+                text=person["name"],
+                text_color=COLORS["text"],
+                font=ctk.CTkFont(
+                    size=20 if is_first else 17,
+                    weight="bold",
+                ),
+            )
+            name_label.pack(pady=(0, 6))
+            self.podium_name_labels[rank] = name_label
+
+            score_label = ctk.CTkLabel(
+                card,
+                text="",
+                text_color=COLORS["primary"],
+                font=ctk.CTkFont(
+                    size=18 if is_first else 16,
+                    weight="bold",
+                ),
+            )
+            score_label.pack(pady=(0, 12))
+            self.podium_score_labels[rank] = score_label
+
+        self.other_ranks_title = ctk.CTkLabel(
+            section,
+            text="",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=17, weight="bold"),
+            anchor="w",
+        )
+        self.other_ranks_title.pack(fill="x", pady=(24, 10))
+
+        other_ranks = ctk.CTkFrame(
+            section,
+            fg_color=COLORS["surface"],
+            border_width=1,
+            border_color=COLORS["border"],
+            corner_radius=10,
+        )
+        other_ranks.pack(fill="x")
+        self.other_name_labels = {}
+        for rank, person in enumerate(SAMPLE_RANKS[3:], start=4):
+            row = ctk.CTkFrame(other_ranks, fg_color="transparent")
+            row.pack(fill="x", padx=18, pady=10)
+
+            ctk.CTkLabel(
+                row,
+                text=f"#{rank}",
+                width=44,
+                text_color=COLORS["text_muted"],
+                font=ctk.CTkFont(size=13, weight="bold"),
+                anchor="w",
+            ).pack(side="left")
+            name_label = ctk.CTkLabel(
+                row,
+                text=person["name"],
+                text_color=COLORS["text"],
+                font=ctk.CTkFont(size=14),
+                anchor="w",
+            )
+            name_label.pack(side="left", fill="x", expand=True)
+            self.other_name_labels[rank] = name_label
+
+            score_label = ctk.CTkLabel(
+                row,
+                text="",
+                text_color=COLORS["primary"],
+                font=ctk.CTkFont(size=13, weight="bold"),
+            )
+            score_label.pack(side="right")
+            self.other_score_labels[rank] = score_label
+
+            if rank < 6:
+                ctk.CTkFrame(
+                    other_ranks,
+                    height=1,
+                    fg_color=COLORS["border"],
+                ).pack(fill="x", padx=16)
+
+        self.sample_note = ctk.CTkLabel(
+            section,
+            text="",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=12),
+            wraplength=700,
+            justify="center",
+        )
+        self.sample_note.pack(fill="x", pady=(16, 0))
+
+    def _apply_language(self):
+        text = SCOREBOARD_TEXT[self.language]
+        self.back_button.configure(text=text["back"])
+        self.page_title.configure(text=text["title"])
+        self.page_badge.configure(text=text["badge"])
+        self.top_ranks_title.configure(text=text["top"])
+        self.other_ranks_title.configure(text=text["other"])
+        self.sample_note.configure(text=text["sample_note"])
+
+        for rank, person in self.podium_people.items():
+            self.podium_score_labels[rank].configure(
+                text=f"{person['score']} {text['unit']}"
+            )
+        for rank, person in enumerate(SAMPLE_RANKS[3:], start=4):
+            self.other_score_labels[rank].configure(
+                text=f"{person['score']} {text['unit']}"
+            )
+
+        for language, button in self.language_buttons.items():
+            active = language == self.language
+            button.configure(
+                fg_color=COLORS["primary"] if active else COLORS["surface_low"],
+                hover_color=COLORS["primary_hover"] if active else COLORS["surface_hover"],
+                text_color=COLORS["surface"] if active else COLORS["text_muted"],
+                border_width=0 if active else 1,
+                border_color=COLORS["border"],
+            )
+
+    def _set_language(self, language):
+        self.language = language
+        self.app._set_language(language)
+        self._apply_language()
 
 
 if __name__ == "__main__":

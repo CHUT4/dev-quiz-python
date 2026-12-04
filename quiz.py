@@ -29,6 +29,7 @@ class QuizGame:
 
     def __init__(self):
         self.quizzes = self.get_default_quizzes()
+        self.quiz_packs = self.get_default_quiz_packs()
         self.best_score = 0
         self.load_state()
 
@@ -59,6 +60,52 @@ class QuizGame:
                 ["Korean pop", "Karaoke pop", "Korean popular dance", "Korea pop songs"],
                 1,
             ),
+        ]
+
+    def get_default_quiz_packs(self):
+        return [
+            {
+                "name": {
+                    "en": "Iconic K-Pop & Choice Tracks",
+                    "ko": "아이코닉 K-Pop & 추천곡",
+                },
+                "author": "뭐게 Quiz Editorial",
+                "tags": {
+                    "en": ["K-Pop", "Guess the Song", "Idol Group"],
+                    "ko": ["K-Pop", "노래 맞히기", "아이돌"],
+                },
+                "mark": "K-POP",
+                "color": "#C8E7D7",
+                "text_color": "#1B352B",
+            },
+            {
+                "name": {
+                    "en": "Soloists & K-Drama OST Ballads",
+                    "ko": "솔로 & K-드라마 OST 발라드",
+                },
+                "author": "Minji / @seoulbeats",
+                "tags": {
+                    "en": ["OST", "Ballad", "Soloist"],
+                    "ko": ["OST", "발라드", "솔로"],
+                },
+                "mark": "OST",
+                "color": "#F9D8C1",
+                "text_color": "#5D341D",
+            },
+            {
+                "name": {
+                    "en": "K-Indie & Hongdae Bands",
+                    "ko": "K-인디 & 홍대 밴드",
+                },
+                "author": "Joon / @hongdaelive",
+                "tags": {
+                    "en": ["K-Indie", "Band", "Acoustic"],
+                    "ko": ["K-인디", "밴드", "어쿠스틱"],
+                },
+                "mark": "INDIE",
+                "color": "#D8DDF2",
+                "text_color": "#343B68",
+            },
         ]
 
     def show_menu(self):
@@ -155,14 +202,27 @@ class QuizGame:
     def save_state(self):
         data = {
             "quizzes": [quiz.to_dict() for quiz in self.quizzes],
+            "quiz_packs": self.quiz_packs,
             "best_score": self.best_score,
         }
 
         try:
             with self.STATE_FILE.open("w", encoding="utf-8") as file:
                 json.dump(data, file, ensure_ascii=False, indent=4)
+            return True
         except OSError as error:
             print(f"Could not save state.json: {error}")
+            return False
+
+    def delete_quiz_pack(self, index):
+        if not 0 <= index < len(self.quiz_packs):
+            raise IndexError("Quiz pack index is out of range.")
+
+        deleted_pack = self.quiz_packs.pop(index)
+        if not self.save_state():
+            self.quiz_packs.insert(index, deleted_pack)
+            return False
+        return True
 
     def load_state(self):
         if not self.STATE_FILE.exists():
@@ -182,12 +242,22 @@ class QuizGame:
                     )
                 )
 
+            quiz_packs = data.get("quiz_packs", self.get_default_quiz_packs())
+            if not isinstance(quiz_packs, list) or not all(
+                isinstance(pack, dict) for pack in quiz_packs
+            ):
+                raise TypeError("The quiz_packs value must be a list of objects.")
+
             self.quizzes = quizzes
+            self.quiz_packs = quiz_packs
             self.best_score = data["best_score"]
+            if "quiz_packs" not in data:
+                self.save_state()
         except (json.JSONDecodeError, KeyError, TypeError, OSError) as error:
             print(f"Could not load state.json: {error}")
             print("Restoring the default quizzes.")
             self.quizzes = self.get_default_quizzes()
+            self.quiz_packs = self.get_default_quiz_packs()
             self.best_score = 0
 
     def run(self):
