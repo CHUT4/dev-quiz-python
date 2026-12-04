@@ -121,6 +121,51 @@ ADD_QUIZ_TEXT = {
     },
 }
 
+PLAY_QUIZ_TEXT = {
+    "en": {
+        "back": "Main Menu",
+        "progress": "Question 1 / 5",
+        "score": "Score: 0",
+        "badge": "Guess the Song",
+        "audio_title": "Audio Preview",
+        "audio_description": "Audio playback will be connected later.",
+        "audio_ready": "No track selected",
+        "play_audio": "Play Audio",
+        "prompt": "Which iconic K-Pop song is playing on this vinyl clip?",
+        "options": (
+            "Spring Day — BTS",
+            "Love Scenario — iKON",
+            "Ditto — NewJeans",
+            "Cheer Up — TWICE",
+        ),
+        "choose_hint": "Choose one of the four answers above.",
+        "selected_hint": "Answer selected. Correctness is not connected yet.",
+        "next": "Next Question",
+        "next_hint": "Question flow and scoring will be connected later.",
+    },
+    "ko": {
+        "back": "메인 메뉴",
+        "progress": "문제 1 / 5",
+        "score": "점수: 0",
+        "badge": "노래 맞히기",
+        "audio_title": "오디오 미리보기",
+        "audio_description": "오디오 재생 기능은 나중에 연결됩니다.",
+        "audio_ready": "선택된 트랙 없음",
+        "play_audio": "오디오 재생",
+        "prompt": "이 바이닐 클립에서 재생되는 K-Pop 곡은 무엇일까요?",
+        "options": (
+            "Spring Day — BTS",
+            "Love Scenario — iKON",
+            "Ditto — NewJeans",
+            "Cheer Up — TWICE",
+        ),
+        "choose_hint": "위의 네 가지 보기 중 하나를 선택하세요.",
+        "selected_hint": "답을 선택했습니다. 정답 확인 기능은 아직 연결되지 않았습니다.",
+        "next": "다음 문제",
+        "next_hint": "문제 진행과 점수 계산은 나중에 연결됩니다.",
+    },
+}
+
 
 class SoriQuizApp(ctk.CTk):
     def __init__(self):
@@ -128,6 +173,7 @@ class SoriQuizApp(ctk.CTk):
         self.language = "en"
         self.menu_buttons = {}
         self.menu_icons = {}
+        self.active_screen = None
 
         self.title("뭐게 Quiz")
         self.geometry("900x760")
@@ -319,6 +365,10 @@ class SoriQuizApp(ctk.CTk):
         )
 
     def _on_menu_click(self, key):
+        if key == "play":
+            self._open_play_quiz()
+            return
+
         if key == "add":
             self._open_add_quiz()
             return
@@ -338,12 +388,22 @@ class SoriQuizApp(ctk.CTk):
         self.status_label.configure(text=message)
 
     def _open_add_quiz(self):
+        self._open_screen(AddQuizFrame)
+
+    def _open_play_quiz(self):
+        self._open_screen(PlayQuizFrame)
+
+    def _open_screen(self, screen_class):
+        if self.active_screen is not None:
+            self.active_screen.destroy()
         self.menu_frame.grid_remove()
-        self.add_quiz_frame = AddQuizFrame(self)
-        self.add_quiz_frame.grid(row=0, column=0, sticky="nsew")
+        self.active_screen = screen_class(self)
+        self.active_screen.grid(row=0, column=0, sticky="nsew")
 
     def _show_main_menu(self):
-        self.add_quiz_frame.destroy()
+        if self.active_screen is not None:
+            self.active_screen.destroy()
+            self.active_screen = None
         self.menu_frame.grid()
         self.menu_frame.tkraise()
 
@@ -891,6 +951,340 @@ class AddQuizFrame(ctk.CTkFrame):
     def _finish_visual_save(self, dialog):
         dialog.destroy()
         self._show_prototype_notice()
+
+
+class PlayQuizFrame(ctk.CTkFrame):
+    def __init__(self, app):
+        super().__init__(app, fg_color=COLORS["background"])
+        self.app = app
+        self.language = app.language
+        self.selected_answer = None
+        self.answer_buttons = []
+
+        self._build_header()
+        self._build_question_card()
+        self._apply_language()
+
+    def _build_header(self):
+        header = ctk.CTkFrame(
+            self,
+            height=76,
+            corner_radius=0,
+            border_width=1,
+            border_color=COLORS["border"],
+            fg_color=COLORS["surface"],
+        )
+        header.pack(fill="x")
+        header.pack_propagate(False)
+        header.grid_columnconfigure(1, weight=1)
+
+        self.back_button = ctk.CTkButton(
+            header,
+            width=140,
+            height=38,
+            fg_color=COLORS["surface_low"],
+            hover_color=COLORS["surface_hover"],
+            text_color=COLORS["text"],
+            border_width=1,
+            border_color=COLORS["border"],
+            command=self.app._show_main_menu,
+        )
+        self.back_button.grid(row=0, column=0, padx=24, pady=18, sticky="w")
+
+        progress = ctk.CTkFrame(header, fg_color="transparent")
+        progress.grid(row=0, column=1, padx=16, pady=13, sticky="ew")
+        progress.grid_columnconfigure(0, weight=1)
+        self.progress_label = ctk.CTkLabel(
+            progress,
+            text="",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=12, weight="bold"),
+        )
+        self.progress_label.pack(pady=(0, 5))
+        self.progress_bar = ctk.CTkProgressBar(
+            progress,
+            height=8,
+            corner_radius=4,
+            fg_color="#E6E9E7",
+            progress_color=COLORS["primary"],
+        )
+        self.progress_bar.pack(fill="x")
+        self.progress_bar.set(0.2)
+
+        actions = ctk.CTkFrame(header, fg_color="transparent")
+        actions.grid(row=0, column=2, padx=24, pady=16, sticky="e")
+        self.score_label = ctk.CTkLabel(
+            actions,
+            text="",
+            height=30,
+            corner_radius=15,
+            fg_color="#C8E7D7",
+            text_color="#1B352B",
+            font=ctk.CTkFont(size=12, weight="bold"),
+        )
+        self.score_label.pack(side="left", padx=(0, 10))
+
+        self.language_buttons = {}
+        for language, label in (("en", "EN"), ("ko", "한국어")):
+            button = ctk.CTkButton(
+                actions,
+                text=label,
+                width=54,
+                height=30,
+                corner_radius=15,
+                font=ctk.CTkFont(size=11, weight="bold"),
+                command=lambda selected=language: self._set_language(selected),
+            )
+            button.pack(side="left", padx=(0, 5))
+            self.language_buttons[language] = button
+
+    def _build_question_card(self):
+        content = ctk.CTkScrollableFrame(
+            self,
+            fg_color=COLORS["background"],
+            corner_radius=0,
+        )
+        content.pack(fill="both", expand=True)
+
+        card = ctk.CTkFrame(
+            content,
+            fg_color=COLORS["surface"],
+            border_width=1,
+            border_color=COLORS["border"],
+            corner_radius=14,
+        )
+        card.pack(fill="x", padx=48, pady=28)
+        card.grid_columnconfigure(0, weight=1)
+
+        meta = ctk.CTkFrame(card, fg_color="transparent")
+        meta.pack(fill="x", padx=24, pady=(22, 16))
+        self.question_badge = ctk.CTkLabel(
+            meta,
+            text="",
+            height=28,
+            corner_radius=14,
+            fg_color="#FFDCC3",
+            text_color="#4D2600",
+            font=ctk.CTkFont(size=12, weight="bold"),
+        )
+        self.question_badge.pack(side="left")
+        ctk.CTkLabel(
+            meta,
+            text="K-POP",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=12, weight="bold"),
+        ).pack(side="right")
+
+        audio_card = ctk.CTkFrame(
+            card,
+            fg_color=COLORS["surface_low"],
+            border_width=1,
+            border_color=COLORS["border"],
+            corner_radius=10,
+        )
+        audio_card.pack(fill="x", padx=24, pady=(0, 18))
+
+        record = ctk.CTkFrame(
+            audio_card,
+            width=100,
+            height=100,
+            corner_radius=50,
+            fg_color="#202B27",
+        )
+        record.pack(side="left", padx=18, pady=14)
+        record.pack_propagate(False)
+        groove = ctk.CTkFrame(
+            record,
+            width=68,
+            height=68,
+            corner_radius=34,
+            fg_color="#34433D",
+        )
+        groove.place(relx=0.5, rely=0.5, anchor="center")
+        center = ctk.CTkFrame(
+            groove,
+            width=18,
+            height=18,
+            corner_radius=9,
+            fg_color="#C8E7D7",
+        )
+        center.place(relx=0.5, rely=0.5, anchor="center")
+
+        audio_details = ctk.CTkFrame(audio_card, fg_color="transparent")
+        audio_details.pack(side="left", fill="both", expand=True, padx=(0, 18), pady=14)
+        self.audio_title = ctk.CTkLabel(
+            audio_details,
+            text="",
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=17, weight="bold"),
+            anchor="w",
+        )
+        self.audio_title.pack(anchor="w")
+        self.audio_description = ctk.CTkLabel(
+            audio_details,
+            text="",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=13),
+            wraplength=440,
+            justify="left",
+            anchor="w",
+        )
+        self.audio_description.pack(fill="x", anchor="w", pady=(5, 6))
+        self.audio_status = ctk.CTkLabel(
+            audio_details,
+            text="",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=12),
+            anchor="w",
+        )
+        self.audio_status.pack(anchor="w")
+        self.audio_button = ctk.CTkButton(
+            audio_card,
+            text="",
+            width=128,
+            height=38,
+            fg_color=COLORS["primary"],
+            hover_color=COLORS["primary_hover"],
+            text_color=COLORS["surface"],
+            command=self._show_audio_notice,
+        )
+        self.audio_button.pack(side="right", padx=18, pady=14)
+
+        self.question_label = ctk.CTkLabel(
+            card,
+            text="",
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=22, weight="bold"),
+            justify="left",
+            anchor="w",
+            wraplength=720,
+        )
+        self.question_label.pack(fill="x", padx=24, pady=(0, 16))
+
+        options = ctk.CTkFrame(card, fg_color="transparent")
+        options.pack(fill="x", padx=24)
+        for index in range(4):
+            button = ctk.CTkButton(
+                options,
+                text="",
+                height=46,
+                corner_radius=8,
+                fg_color=COLORS["surface_low"],
+                hover_color=COLORS["surface_hover"],
+                text_color=COLORS["text"],
+                border_width=1,
+                border_color=COLORS["border"],
+                font=ctk.CTkFont(size=14),
+                anchor="w",
+                command=lambda selected=index: self._select_answer(selected),
+            )
+            button.pack(fill="x", pady=5)
+            self.answer_buttons.append(button)
+
+        self.feedback_label = ctk.CTkLabel(
+            card,
+            text="",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=13),
+            anchor="w",
+        )
+        self.feedback_label.pack(fill="x", padx=24, pady=(12, 8))
+
+        self.notice_label = ctk.CTkLabel(
+            card,
+            text="",
+            text_color=COLORS["primary"],
+            font=ctk.CTkFont(size=12),
+            anchor="w",
+        )
+        self.notice_label.pack(fill="x", padx=24)
+
+        self.next_button = ctk.CTkButton(
+            card,
+            text="",
+            width=180,
+            height=42,
+            state="disabled",
+            fg_color="#E6E9E7",
+            hover_color="#E6E9E7",
+            text_color=COLORS["text_muted"],
+            font=ctk.CTkFont(size=14, weight="bold"),
+            command=self._show_next_notice,
+        )
+        self.next_button.pack(anchor="e", padx=24, pady=(10, 22))
+
+    def _apply_language(self):
+        text = PLAY_QUIZ_TEXT[self.language]
+        self.back_button.configure(text=text["back"])
+        self.progress_label.configure(text=text["progress"])
+        self.score_label.configure(text=text["score"])
+        self.question_badge.configure(text=text["badge"])
+        self.audio_title.configure(text=text["audio_title"])
+        self.audio_description.configure(text=text["audio_description"])
+        self.audio_status.configure(text=text["audio_ready"])
+        self.audio_button.configure(text=text["play_audio"])
+        self.question_label.configure(text=text["prompt"])
+        self.feedback_label.configure(
+            text=text["selected_hint"]
+            if self.selected_answer is not None
+            else text["choose_hint"]
+        )
+        self.next_button.configure(text=text["next"])
+
+        for index, (button, option) in enumerate(
+            zip(self.answer_buttons, text["options"])
+        ):
+            button.configure(text=f"{chr(65 + index)}.  {option}")
+            self._style_answer_button(button, index == self.selected_answer)
+
+        for language, button in self.language_buttons.items():
+            active = language == self.language
+            button.configure(
+                fg_color=COLORS["primary"] if active else COLORS["surface_low"],
+                hover_color=COLORS["primary_hover"] if active else COLORS["surface_hover"],
+                text_color=COLORS["surface"] if active else COLORS["text_muted"],
+                border_width=0 if active else 1,
+                border_color=COLORS["border"],
+            )
+
+    def _set_language(self, language):
+        self.language = language
+        self.app._set_language(language)
+        self._apply_language()
+
+    def _style_answer_button(self, button, selected):
+        button.configure(
+            fg_color="#C8E7D7" if selected else COLORS["surface_low"],
+            hover_color="#C8E7D7" if selected else COLORS["surface_hover"],
+            text_color="#1B352B" if selected else COLORS["text"],
+            border_width=2 if selected else 1,
+            border_color=COLORS["primary"] if selected else COLORS["border"],
+        )
+
+    def _select_answer(self, selected):
+        self.selected_answer = selected
+        for index, button in enumerate(self.answer_buttons):
+            self._style_answer_button(button, index == selected)
+        self.feedback_label.configure(
+            text=PLAY_QUIZ_TEXT[self.language]["selected_hint"]
+        )
+        self.next_button.configure(
+            state="normal",
+            fg_color=COLORS["primary"],
+            hover_color=COLORS["primary_hover"],
+            text_color=COLORS["surface"],
+        )
+        self.notice_label.configure(text="")
+
+    def _show_audio_notice(self):
+        self.audio_status.configure(
+            text=PLAY_QUIZ_TEXT[self.language]["audio_description"]
+        )
+
+    def _show_next_notice(self):
+        self.notice_label.configure(
+            text=PLAY_QUIZ_TEXT[self.language]["next_hint"]
+        )
 
 
 if __name__ == "__main__":

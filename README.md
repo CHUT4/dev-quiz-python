@@ -44,21 +44,25 @@ python soriquiz_app.py
 - GUI: bilingual main menu with consistently sized icons, plus an Add Quiz
   editor prototype with question types, four answer fields, and a quiz details
   dialog. The form is visual only and does not save data yet.
-- The Play Quiz, Quiz List, and Check Score GUI screens will be added later.
+- GUI: bilingual Play Quiz screen prototype with a question card, audio placeholder,
+  progress and score display, and selectable answer choices. Gameplay, audio, and
+  score tracking are not connected yet.
+- The Quiz List and Check Score GUI screens will be added later.
 - Five built-in K-pop quiz questions for the terminal game.
 
 ## Code Structure
 
 - `Quiz` represents a question, its four choices, and its answer.
 - `QuizGame` manages the menu, quizzes, scores, and saved data.
-- `SoriQuizApp` displays the optional graphical main menu.
+- `SoriQuizApp` displays the optional graphical main menu and routes to the GUI screens.
+- `AddQuizFrame` and `PlayQuizFrame` display visual-only GUI prototypes.
 
 ## File Structure
 
 ```text
 .
 |-- quiz.py          # Terminal quiz game and data classes
-|-- soriquiz_app.py  # CustomTkinter graphical main menu
+|-- soriquiz_app.py  # CustomTkinter graphical menu and screen prototypes
 |-- requirements.txt # GUI dependencies
 |-- state.json       # Generated saved quizzes and best score
 |-- README.md        # Project overview and instructions
