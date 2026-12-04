@@ -1,10 +1,50 @@
 import tkinter as tk
+import tkinter.filedialog as filedialog
 import tkinter.messagebox as messagebox
+from pathlib import Path
 
 import customtkinter as ctk
-from PIL import Image, ImageDraw
+import pygame
+from PIL import Image, ImageDraw, ImageOps
 
-from quiz import QuizGame
+from quiz import QuizGame, QuizMediaCleanupError
+
+
+def _create_ctk_image(path, size):
+    with Image.open(path) as source:
+        image = ImageOps.contain(source.convert("RGB"), size)
+    return ctk.CTkImage(
+        light_image=image,
+        dark_image=image,
+        size=size,
+    )
+
+
+def _create_responsive_ctk_image(path, max_size):
+    with Image.open(path) as source:
+        image = source.convert("RGB")
+        image.thumbnail(max_size)
+    image_size = image.size
+    return (
+        ctk.CTkImage(
+            light_image=image,
+            dark_image=image,
+            size=image_size,
+        ),
+        image_size,
+    )
+
+
+def _play_audio_file(path):
+    if pygame.mixer.get_init() is None:
+        pygame.mixer.init()
+    pygame.mixer.music.load(str(path))
+    pygame.mixer.music.play()
+
+
+def _stop_audio_file():
+    if pygame.mixer.get_init() is not None:
+        pygame.mixer.music.stop()
 
 
 COLORS = {
@@ -29,7 +69,7 @@ TRANSLATIONS = {
         "list": "Quiz List",
         "score": "Check Score",
         "exit": "Exit",
-        "selected": '"{label}" selected. This screen will be added next.',
+        "selected": '"{label}" selected.',
         "exit_title": "Exit 뭐게 Quiz",
         "exit_confirm": "Are you sure you want to exit?",
     },
@@ -40,7 +80,7 @@ TRANSLATIONS = {
         "list": "퀴즈 목록",
         "score": "점수 확인",
         "exit": "종료",
-        "selected": '"{label}" 메뉴가 선택되었습니다. 다음 단계에서 화면을 추가합니다.',
+        "selected": '"{label}" 메뉴가 선택되었습니다.',
         "exit_title": "뭐게 Quiz 종료",
         "exit_confirm": "앱을 종료할까요?",
     },
@@ -54,8 +94,11 @@ ADD_QUIZ_TEXT = {
         "title": "Create New Quiz",
         "badge": "Quiz Editor",
         "draft_title": "Quiz Question List",
-        "draft_count": "0 Questions",
+        "draft_count": "{count} Questions",
+        "draft_count_one": "{count} Question",
         "draft_empty": "No questions saved yet. Add a question below.",
+        "remove_question": "Remove",
+        "question_saved": "Question added to the draft list.",
         "type_title": "Question Type",
         "type_description": "Choose a format: standard question, song/music, or guess the image.",
         "type_text": "Standard",
@@ -74,6 +117,18 @@ ADD_QUIZ_TEXT = {
         "option": "Option",
         "save_question": "Save Question",
         "save_quiz": "Save Quiz",
+        "validation_title": "Check Quiz Details",
+        "question_required": "Enter a question first.",
+        "choices_required": "Fill in all four answer choices.",
+        "media_required": "Choose a media file for this question type.",
+        "pack_required": "Add at least one question before saving the quiz.",
+        "name_required": "Enter a name for this quiz.",
+        "author_required": "Enter the quiz author.",
+        "save_error_title": "Could Not Save Quiz",
+        "save_error": "The quiz could not be saved to state.json.",
+        "media_error_title": "Media Error",
+        "media_error": "Could not open or play this media file: {error}",
+        "audio_preview": "Preview Audio",
         "quiz_name": "Quiz Name",
         "quiz_name_placeholder": "e.g. 3rd Gen K-Pop Special",
         "author": "Author",
@@ -83,15 +138,17 @@ ADD_QUIZ_TEXT = {
         "cover": "Quiz Image",
         "upload": "Upload Image",
         "cancel": "Back",
-        "prototype_notice": "This screen is a visual prototype. Data is not saved yet.",
     },
     "ko": {
         "back": "메인 메뉴",
         "title": "새 퀴즈 만들기",
         "badge": "퀴즈 편집기",
         "draft_title": "퀴즈 문제 목록",
-        "draft_count": "0문제",
+        "draft_count": "{count}문제",
+        "draft_count_one": "{count}문제",
         "draft_empty": "저장된 문제가 아직 없습니다. 아래에서 문제를 추가하세요.",
+        "remove_question": "삭제",
+        "question_saved": "문제가 임시 목록에 추가되었습니다.",
         "type_title": "문제 유형",
         "type_description": "일반 문제, 노래/음악, 이미지 맞히기 중 하나를 선택하세요.",
         "type_text": "일반 문제",
@@ -110,6 +167,18 @@ ADD_QUIZ_TEXT = {
         "option": "보기",
         "save_question": "문제 저장",
         "save_quiz": "퀴즈 저장",
+        "validation_title": "퀴즈 정보 확인",
+        "question_required": "문제 내용을 입력하세요.",
+        "choices_required": "네 가지 보기 항목을 모두 입력하세요.",
+        "media_required": "문제 유형에 맞는 미디어 파일을 선택하세요.",
+        "pack_required": "퀴즈를 저장하기 전에 문제를 하나 이상 추가하세요.",
+        "name_required": "퀴즈 이름을 입력하세요.",
+        "author_required": "퀴즈 제작자를 입력하세요.",
+        "save_error_title": "퀴즈 저장 실패",
+        "save_error": "state.json에 퀴즈를 저장할 수 없습니다.",
+        "media_error_title": "미디어 오류",
+        "media_error": "미디어 파일을 열거나 재생할 수 없습니다: {error}",
+        "audio_preview": "오디오 미리 듣기",
         "quiz_name": "퀴즈 이름",
         "quiz_name_placeholder": "예: 3세대 K-Pop 특집",
         "author": "제작자",
@@ -119,7 +188,6 @@ ADD_QUIZ_TEXT = {
         "cover": "퀴즈 이미지",
         "upload": "이미지 업로드",
         "cancel": "뒤로",
-        "prototype_notice": "화면 미리보기입니다. 입력한 데이터는 아직 저장되지 않습니다.",
     },
 }
 
@@ -131,25 +199,33 @@ PLAY_QUIZ_TEXT = {
         "no_questions_progress": "Question 0 / 0",
         "score": "Score: {score}",
         "badge": "K-Pop Quiz",
-        "audio_title": "Audio Preview",
-        "audio_description": "Audio playback is not available for these questions yet.",
-        "audio_ready": "No audio track is attached to this question.",
+        "audio_title": "Audio Question",
+        "audio_description": "Play the attached audio to answer this question.",
+        "audio_ready": "Audio file ready",
         "audio_unavailable": "Audio is not available for this question.",
+        "audio_error_title": "Audio Playback Error",
+        "audio_error": "Could not play audio: {error}",
+        "image_missing": "This image could not be loaded.",
         "play_audio": "Play Audio",
+        "stop_audio": "Stop Audio",
         "choose_hint": "Choose one of the four answers above.",
         "correct_feedback": "Correct!",
         "incorrect_feedback": "Incorrect. Correct answer: {answer}",
         "next": "Next Question",
-        "finish": "See Results",
+        "finish": "Submit",
         "no_questions": "There are no questions available to play.",
+        "submit_score_title": "Submit Quiz Score",
+        "player_name": "Player Name",
+        "player_name_placeholder": "Enter your name",
+        "name_required": "Enter your name to save this score.",
+        "cancel": "Cancel",
+        "score_submitted": "Your score has been added to the scoreboard.",
         "result_title": "Quiz Complete!",
         "result_score": "Your Score: {score} / {total}",
-        "best_score": "Best Score: {score} / {total}",
+        "best_score": "Best for this quiz: {score} / {total}",
         "new_best": "New best score saved!",
-        "no_new_best": "Your best score is still {score}. Keep playing!",
         "save_failed_title": "Score Not Saved",
         "save_failed": "Could not save your score to state.json. Check the file and try again.",
-        "save_failed_result": "Your new best score could not be saved.",
         "replay": "Play Again",
         "result_back": "Main Menu",
     },
@@ -160,25 +236,33 @@ PLAY_QUIZ_TEXT = {
         "no_questions_progress": "문제 0 / 0",
         "score": "점수: {score}",
         "badge": "K-Pop 퀴즈",
-        "audio_title": "오디오 미리보기",
-        "audio_description": "이 문제에는 아직 오디오 재생 기능이 없습니다.",
-        "audio_ready": "첨부된 오디오 트랙이 없습니다.",
+        "audio_title": "오디오 문제",
+        "audio_description": "첨부된 오디오를 재생하고 문제에 답하세요.",
+        "audio_ready": "오디오 파일 준비됨",
         "audio_unavailable": "이 문제에는 재생할 오디오가 없습니다.",
+        "audio_error_title": "오디오 재생 오류",
+        "audio_error": "오디오를 재생할 수 없습니다: {error}",
+        "image_missing": "이미지를 불러올 수 없습니다.",
         "play_audio": "오디오 재생",
+        "stop_audio": "오디오 정지",
         "choose_hint": "위의 네 가지 보기 중 하나를 선택하세요.",
         "correct_feedback": "정답입니다!",
         "incorrect_feedback": "오답입니다. 정답: {answer}",
         "next": "다음 문제",
-        "finish": "결과 보기",
+        "finish": "제출",
         "no_questions": "플레이할 문제가 없습니다.",
+        "submit_score_title": "퀴즈 점수 제출",
+        "player_name": "플레이어 이름",
+        "player_name_placeholder": "이름을 입력하세요",
+        "name_required": "점수를 저장하려면 이름을 입력하세요.",
+        "cancel": "취소",
+        "score_submitted": "점수가 점수판에 저장되었습니다.",
         "result_title": "퀴즈 완료!",
         "result_score": "내 점수: {score} / {total}",
-        "best_score": "최고 점수: {score} / {total}",
+        "best_score": "이 퀴즈 최고 점수: {score} / {total}",
         "new_best": "새 최고 점수가 저장되었습니다!",
-        "no_new_best": "최고 점수는 {score}점입니다. 다시 도전해 보세요!",
         "save_failed_title": "점수를 저장하지 못했습니다",
         "save_failed": "state.json에 점수를 저장할 수 없습니다. 파일을 확인한 후 다시 시도하세요.",
-        "save_failed_result": "새 최고 점수를 저장하지 못했습니다.",
         "replay": "다시 하기",
         "result_back": "메인 메뉴",
     },
@@ -190,6 +274,13 @@ QUIZ_LIST_TEXT = {
         "title": "Quiz List",
         "badge": "Collection",
         "subtitle": "Select a quiz below to view details and start playing.",
+        "select_title": "Choose a Quiz",
+        "select_badge": "Play",
+        "select_subtitle": "Choose a quiz below to start playing.",
+        "search_placeholder": "Search by name, author, or tag...",
+        "no_results": "No quizzes match your search.",
+        "no_playable_quizzes": "No playable quizzes yet. Add one in Add Quiz.",
+        "play_button": "Play",
         "author": "Author:",
         "detail_title": "Quiz Details",
         "tags": "Quiz Tags",
@@ -200,14 +291,27 @@ QUIZ_LIST_TEXT = {
         "delete_confirm": 'Delete "{name}" permanently?',
         "delete_success": '"{name}" deleted from the collection.',
         "delete_failure": "Could not save state.json. The quiz was not deleted.",
+        "delete_media_failure": (
+            "The quiz was deleted, but some associated media could not be removed."
+        ),
         "empty": "There are no quiz collections yet.",
-        "play_notice": "Starting a quiz is not connected yet.",
+        "play_notice": "This quiz does not contain any questions yet.",
+        "question_count": "{count} questions",
+        "create_success": '"{name}" was added to the quiz list.',
+        "missing_cover": "Quiz cover image is unavailable.",
     },
     "ko": {
         "back": "메인 메뉴",
         "title": "퀴즈 목록",
         "badge": "컬렉션",
         "subtitle": "아래에서 퀴즈를 선택해 상세 정보를 확인하고 시작하세요.",
+        "select_title": "퀴즈 선택",
+        "select_badge": "플레이",
+        "select_subtitle": "플레이할 퀴즈를 선택하세요.",
+        "search_placeholder": "이름, 제작자 또는 태그로 검색...",
+        "no_results": "검색 결과가 없습니다.",
+        "no_playable_quizzes": "플레이할 퀴즈가 없습니다. 퀴즈 추가에서 만들어 주세요.",
+        "play_button": "플레이",
         "author": "제작자:",
         "detail_title": "퀴즈 상세 정보",
         "tags": "퀴즈 태그",
@@ -218,8 +322,14 @@ QUIZ_LIST_TEXT = {
         "delete_confirm": '"{name}" 퀴즈를 영구적으로 삭제하시겠습니까?',
         "delete_success": '"{name}" 퀴즈가 컬렉션에서 삭제되었습니다.',
         "delete_failure": "state.json 저장에 실패했습니다. 퀴즈는 삭제되지 않았습니다.",
+        "delete_media_failure": (
+            "퀴즈는 삭제되었지만 일부 미디어 파일을 삭제하지 못했습니다."
+        ),
         "empty": "퀴즈 컬렉션이 없습니다.",
-        "play_notice": "퀴즈 시작 기능은 아직 연결되지 않았습니다.",
+        "play_notice": "이 퀴즈에는 아직 문제가 없습니다.",
+        "question_count": "{count}문제",
+        "create_success": '"{name}" 퀴즈가 목록에 추가되었습니다.',
+        "missing_cover": "퀴즈 커버 이미지를 불러올 수 없습니다.",
     },
 }
 
@@ -230,10 +340,10 @@ SCOREBOARD_TEXT = {
         "badge": "Rankings",
         "top": "Top Ranks",
         "other": "Other Ranks",
-        "unit": "Pts",
-        "sample_note": (
-            "Demo rankings only. Real score data is not connected yet."
-        ),
+        "score_note": "Ranked by percentage of correct answers.",
+        "empty_note": "No quiz scores have been submitted yet.",
+        "score_format": "{score} / {total} ({percent}%)",
+        "empty_value": "—",
     },
     "ko": {
         "back": "메인 메뉴",
@@ -241,22 +351,12 @@ SCOREBOARD_TEXT = {
         "badge": "순위",
         "top": "상위 랭킹",
         "other": "기타 순위",
-        "unit": "점",
-        "sample_note": (
-            "현재는 예시 순위입니다. 실제 퀴즈 점수 데이터는 아직 연결되지 않았습니다."
-        ),
+        "score_note": "정답률 기준으로 순위가 표시됩니다.",
+        "empty_note": "아직 제출된 퀴즈 점수가 없습니다.",
+        "score_format": "{score} / {total} ({percent}%)",
+        "empty_value": "—",
     },
 }
-
-SAMPLE_RANKS = (
-    {"name": "Haechan", "score": 100},
-    {"name": "Minji", "score": 90},
-    {"name": "Joon", "score": 80},
-    {"name": "Sora", "score": 70},
-    {"name": "Doyoung", "score": 60},
-    {"name": "Nadia", "score": 50},
-)
-
 
 class SoriQuizApp(ctk.CTk):
     def __init__(self):
@@ -457,7 +557,7 @@ class SoriQuizApp(ctk.CTk):
 
     def _on_menu_click(self, key):
         if key == "play":
-            self._open_play_quiz()
+            self._open_play_selection()
             return
 
         if key == "add":
@@ -489,20 +589,30 @@ class SoriQuizApp(ctk.CTk):
     def _open_add_quiz(self):
         self._open_screen(AddQuizFrame)
 
-    def _open_play_quiz(self):
-        self._open_screen(PlayQuizFrame)
+    def _open_play_selection(self):
+        self._open_screen(QuizListFrame, play_only=True)
 
-    def _open_quiz_list(self):
-        self._open_screen(QuizListFrame)
+    def _open_play_quiz(self, quizzes=None, quiz_name=None):
+        self._open_screen(
+            PlayQuizFrame,
+            quizzes=quizzes,
+            quiz_name=quiz_name,
+        )
+
+    def _open_quiz_list(self, created_pack_name=None):
+        self._open_screen(
+            QuizListFrame,
+            created_pack_name=created_pack_name,
+        )
 
     def _open_check_score(self):
         self._open_screen(CheckScoreFrame)
 
-    def _open_screen(self, screen_class):
+    def _open_screen(self, screen_class, **screen_kwargs):
         if self.active_screen is not None:
             self.active_screen.destroy()
         self.menu_frame.grid_remove()
-        self.active_screen = screen_class(self)
+        self.active_screen = screen_class(self, **screen_kwargs)
         self.active_screen.grid(row=0, column=0, sticky="nsew")
 
     def _show_main_menu(self):
@@ -518,9 +628,13 @@ class AddQuizFrame(ctk.CTkFrame):
         super().__init__(app, fg_color=COLORS["background"])
         self.app = app
         self.language = app.language
+        self.quiz_game = QuizGame()
         self.question_type = "audio"
         self.correct_answer = tk.IntVar(master=self, value=1)
         self.prompt_is_placeholder = True
+        self.draft_questions = []
+        self.selected_media_path = None
+        self.media_preview_image = None
         self.type_buttons = {}
         self.option_entries = []
 
@@ -628,6 +742,11 @@ class AddQuizFrame(ctk.CTkFrame):
             anchor="w",
         )
         self.draft_empty.pack(fill="x", pady=(10, 0))
+        self.draft_list_frame = ctk.CTkFrame(
+            draft_card,
+            fg_color="transparent",
+        )
+        self.draft_list_frame.pack(fill="x", pady=(8, 0))
 
         type_card = self._create_card(content)
         self.type_title = ctk.CTkLabel(
@@ -708,6 +827,12 @@ class AddQuizFrame(ctk.CTkFrame):
             anchor="w",
         )
         self.media_filename.pack(anchor="w", pady=(2, 0))
+        self.media_preview_label = ctk.CTkLabel(
+            self.media_row,
+            text="",
+            width=104,
+            height=64,
+        )
         self.media_button = ctk.CTkButton(
             self.media_row,
             text="",
@@ -718,9 +843,21 @@ class AddQuizFrame(ctk.CTkFrame):
             text_color=COLORS["text"],
             border_width=1,
             border_color=COLORS["border"],
-            command=self._show_prototype_notice,
+            command=self._choose_question_media,
         )
         self.media_button.pack(side="right", padx=12, pady=10)
+        self.media_preview_button = ctk.CTkButton(
+            self.media_row,
+            text="",
+            width=120,
+            height=34,
+            fg_color=COLORS["surface"],
+            hover_color=COLORS["surface_hover"],
+            text_color=COLORS["text"],
+            border_width=1,
+            border_color=COLORS["border"],
+            command=self._preview_selected_audio,
+        )
 
         prompt_group = ctk.CTkFrame(details_card, fg_color="transparent")
         prompt_group.pack(fill="x", pady=(16, 0))
@@ -823,7 +960,7 @@ class AddQuizFrame(ctk.CTkFrame):
             hover_color=COLORS["primary_hover"],
             text_color=COLORS["surface"],
             font=ctk.CTkFont(size=14, weight="bold"),
-            command=self._show_prototype_notice,
+            command=self._save_question,
         )
         self.save_question_button.pack(anchor="e", pady=(12, 0))
 
@@ -910,6 +1047,7 @@ class AddQuizFrame(ctk.CTkFrame):
             )
 
         self._update_media_row(text)
+        self._refresh_draft_list()
 
     def _set_language(self, language):
         self.language = language
@@ -917,10 +1055,16 @@ class AddQuizFrame(ctk.CTkFrame):
         self._apply_language()
 
     def _set_question_type(self, question_type):
+        if self.question_type != question_type:
+            _stop_audio_file()
+            self.selected_media_path = None
+            self.media_preview_image = None
         self.question_type = question_type
         self._apply_language()
 
     def _update_media_row(self, text):
+        self.media_preview_button.pack_forget()
+        self.media_preview_label.pack_forget()
         if self.question_type == "text":
             self.media_row.pack_forget()
             return
@@ -932,10 +1076,35 @@ class AddQuizFrame(ctk.CTkFrame):
         self.media_label.configure(
             text=text["audio_file"] if is_audio else text["image_file"]
         )
-        self.media_filename.configure(text=text["no_file"])
+        self.media_filename.configure(
+            text=(
+                Path(self.selected_media_path).name
+                if self.selected_media_path
+                else text["no_file"]
+            )
+        )
         self.media_button.configure(
             text=text["choose_audio"] if is_audio else text["choose_image"]
         )
+        if is_audio and self.selected_media_path:
+            self.media_preview_button.configure(text=text["audio_preview"])
+            self.media_preview_button.pack(
+                side="right",
+                before=self.media_button,
+                padx=(0, 0),
+                pady=10,
+            )
+        elif self.media_preview_image is not None:
+            self.media_preview_label.configure(
+                image=self.media_preview_image,
+                text="",
+            )
+            self.media_preview_label.pack(
+                side="right",
+                before=self.media_button,
+                padx=(0, 8),
+                pady=4,
+            )
 
     def _set_prompt_placeholder(self, placeholder):
         self.prompt_input.delete("1.0", "end")
@@ -955,16 +1124,208 @@ class AddQuizFrame(ctk.CTkFrame):
                 ADD_QUIZ_TEXT[self.language]["prompt_placeholder"]
             )
 
-    def _show_prototype_notice(self):
-        self.notice_label.configure(
-            text=ADD_QUIZ_TEXT[self.language]["prototype_notice"]
+    def _choose_question_media(self):
+        if self.question_type == "audio":
+            file_types = (
+                ("Audio files", "*.mp3 *.wav"),
+                ("MP3 files", "*.mp3"),
+                ("WAV files", "*.wav"),
+            )
+        elif self.question_type == "image":
+            file_types = (
+                ("Image files", "*.jpg *.jpeg *.png"),
+                ("JPEG files", "*.jpg *.jpeg"),
+                ("PNG files", "*.png"),
+            )
+        else:
+            return
+
+        selected_path = filedialog.askopenfilename(
+            parent=self,
+            filetypes=file_types,
         )
+        if not selected_path:
+            return
+
+        image = None
+        if self.question_type == "image":
+            try:
+                image = _create_ctk_image(selected_path, (104, 64))
+            except OSError as error:
+                text = ADD_QUIZ_TEXT[self.language]
+                messagebox.showerror(
+                    text["media_error_title"],
+                    text["media_error"].format(error=error),
+                    parent=self,
+                )
+                return
+
+        self.selected_media_path = selected_path
+        self.media_preview_image = image
+        self.notice_label.configure(text="")
+        self._update_media_row(ADD_QUIZ_TEXT[self.language])
+
+    def _preview_selected_audio(self):
+        if not self.selected_media_path or self.question_type != "audio":
+            return
+        try:
+            if pygame.mixer.get_init() and pygame.mixer.music.get_busy():
+                _stop_audio_file()
+            else:
+                _play_audio_file(self.selected_media_path)
+        except (OSError, pygame.error) as error:
+            text = ADD_QUIZ_TEXT[self.language]
+            messagebox.showerror(
+                text["media_error_title"],
+                text["media_error"].format(error=error),
+                parent=self,
+            )
+
+    def _save_question(self):
+        text = ADD_QUIZ_TEXT[self.language]
+        question = (
+            ""
+            if self.prompt_is_placeholder
+            else self.prompt_input.get("1.0", "end-1c").strip()
+        )
+        choices = [entry.get().strip() for entry in self.option_entries]
+        if not question:
+            messagebox.showerror(
+                text["validation_title"],
+                text["question_required"],
+                parent=self,
+            )
+            return
+        if not all(choices):
+            messagebox.showerror(
+                text["validation_title"],
+                text["choices_required"],
+                parent=self,
+            )
+            return
+        if self.question_type != "text" and not self.selected_media_path:
+            messagebox.showerror(
+                text["validation_title"],
+                text["media_required"],
+                parent=self,
+            )
+            return
+
+        self.draft_questions.append(
+            {
+                "question": question,
+                "choices": choices,
+                "answer": self.correct_answer.get(),
+                "media_type": self.question_type,
+                "media_source": self.selected_media_path,
+            }
+        )
+        self._reset_question_form()
+        self._apply_language()
+        self.notice_label.configure(text=text["question_saved"])
+
+    def _reset_question_form(self):
+        self._set_prompt_placeholder(
+            ADD_QUIZ_TEXT[self.language]["prompt_placeholder"]
+        )
+        for entry in self.option_entries:
+            entry.delete(0, "end")
+        self.correct_answer.set(1)
+        self.selected_media_path = None
+        self.media_preview_image = None
+        _stop_audio_file()
+
+    def _refresh_draft_list(self):
+        text = ADD_QUIZ_TEXT[self.language]
+        count = len(self.draft_questions)
+        count_text = (
+            text["draft_count_one"].format(count=count)
+            if count == 1
+            else text["draft_count"].format(count=count)
+        )
+        self.draft_count.configure(text=count_text)
+        for child in self.draft_list_frame.winfo_children():
+            child.destroy()
+
+        if not self.draft_questions:
+            self.draft_empty.pack(fill="x", pady=(10, 0))
+            return
+
+        self.draft_empty.pack_forget()
+        for index, question in enumerate(self.draft_questions):
+            row = ctk.CTkFrame(
+                self.draft_list_frame,
+                fg_color=COLORS["surface_low"],
+                border_width=1,
+                border_color=COLORS["border"],
+                corner_radius=8,
+            )
+            row.pack(fill="x", pady=4)
+            details = ctk.CTkFrame(row, fg_color="transparent")
+            details.pack(side="left", fill="x", expand=True, padx=12, pady=8)
+            question_type = question["media_type"]
+            type_text = text[
+                {
+                    "text": "type_text",
+                    "audio": "type_audio",
+                    "image": "type_image",
+                }[question_type]
+            ]
+            ctk.CTkLabel(
+                details,
+                text=f"{index + 1}. {type_text}",
+                text_color=COLORS["primary"],
+                font=ctk.CTkFont(size=11, weight="bold"),
+                anchor="w",
+            ).pack(anchor="w")
+            ctk.CTkLabel(
+                details,
+                text=question["question"],
+                text_color=COLORS["text"],
+                font=ctk.CTkFont(size=13),
+                anchor="w",
+                justify="left",
+                wraplength=570,
+            ).pack(fill="x", anchor="w", pady=(3, 0))
+            ctk.CTkButton(
+                row,
+                text=text["remove_question"],
+                width=82,
+                height=32,
+                fg_color=COLORS["surface"],
+                hover_color=COLORS["surface_hover"],
+                text_color=COLORS["error"],
+                border_width=1,
+                border_color=COLORS["border"],
+                command=lambda selected=index: self._remove_draft_question(selected),
+            ).pack(side="right", padx=10)
+
+    def _remove_draft_question(self, index):
+        question = self.draft_questions.pop(index)
+        if question.get("media_type") == "audio":
+            _stop_audio_file()
+        self._refresh_draft_list()
+
+    def destroy(self):
+        _stop_audio_file()
+        super().destroy()
 
     def _open_save_quiz_dialog(self):
+        if not self.draft_questions:
+            text = ADD_QUIZ_TEXT[self.language]
+            messagebox.showerror(
+                text["validation_title"],
+                text["pack_required"],
+                parent=self,
+            )
+            return
+
         text = ADD_QUIZ_TEXT[self.language]
+        self.selected_cover_path = None
+        self.cover_preview_image = None
         dialog = ctk.CTkToplevel(self)
         dialog.title(text["save_quiz"])
-        dialog.geometry("480x570")
+        dialog.geometry("480x590")
         dialog.transient(self.app)
         dialog.grab_set()
         dialog.configure(fg_color=COLORS["background"])
@@ -992,6 +1353,7 @@ class AddQuizFrame(ctk.CTkFrame):
             ("author", "author_placeholder"),
             ("tags", "tags_placeholder"),
         )
+        self.quiz_metadata_entries = {}
         for row, (label_key, placeholder_key) in enumerate(fields, start=1):
             ctk.CTkLabel(
                 card,
@@ -999,19 +1361,23 @@ class AddQuizFrame(ctk.CTkFrame):
                 text_color=COLORS["text"],
                 font=ctk.CTkFont(size=13, weight="bold"),
             ).grid(row=row * 2 - 1, column=0, padx=24, pady=(6, 4), sticky="w")
-            ctk.CTkEntry(
+            entry = ctk.CTkEntry(
                 card,
                 height=40,
                 placeholder_text=text[placeholder_key],
-                fg_color=COLORS["surface_low"],
+                fg_color=COLORS["surface"],
                 border_color=COLORS["border"],
-            ).grid(
+                text_color=COLORS["text"],
+                placeholder_text_color=COLORS["text_muted"],
+            )
+            entry.grid(
                 row=row * 2,
                 column=0,
                 padx=24,
                 pady=(0, 8),
                 sticky="ew",
             )
+            self.quiz_metadata_entries[label_key] = entry
 
         ctk.CTkLabel(
             card,
@@ -1021,17 +1387,21 @@ class AddQuizFrame(ctk.CTkFrame):
         ).grid(row=7, column=0, padx=24, pady=(8, 4), sticky="w")
         cover_row = ctk.CTkFrame(card, fg_color=COLORS["surface_low"])
         cover_row.grid(row=8, column=0, padx=24, pady=(0, 18), sticky="ew")
-        ctk.CTkLabel(
+        self.cover_filename_label = ctk.CTkLabel(
             cover_row,
             text=text["no_file"],
             text_color=COLORS["text_muted"],
-        ).pack(side="left", padx=10, pady=10)
+            anchor="w",
+        )
+        self.cover_filename_label.pack(side="left", padx=10, pady=10, fill="x", expand=True)
         ctk.CTkButton(
             cover_row,
             text=text["upload"],
             width=120,
-            command=self._show_prototype_notice,
+            command=self._choose_cover_image,
         ).pack(side="right", padx=8, pady=6)
+        self.cover_preview_label = ctk.CTkLabel(cover_row, text="")
+        self.cover_preview_label.pack(side="right", padx=8, pady=6)
 
         actions = ctk.CTkFrame(card, fg_color="transparent")
         actions.grid(row=9, column=0, padx=24, pady=(4, 20), sticky="e")
@@ -1050,20 +1420,106 @@ class AddQuizFrame(ctk.CTkFrame):
             text=text["save_quiz"],
             fg_color=COLORS["primary"],
             hover_color=COLORS["primary_hover"],
-            command=lambda: self._finish_visual_save(dialog),
+            command=lambda: self._save_quiz_pack(dialog),
         ).pack(side="left")
 
-    def _finish_visual_save(self, dialog):
+    def _choose_cover_image(self):
+        dialog = self.cover_filename_label.winfo_toplevel()
+        selected_path = filedialog.askopenfilename(
+            parent=dialog,
+            filetypes=(
+                ("Image files", "*.jpg *.jpeg *.png"),
+                ("JPEG files", "*.jpg *.jpeg"),
+                ("PNG files", "*.png"),
+            ),
+        )
+        if not selected_path:
+            return
+        try:
+            self.cover_preview_image = _create_ctk_image(
+                selected_path,
+                (72, 48),
+            )
+        except OSError as error:
+            text = ADD_QUIZ_TEXT[self.language]
+            messagebox.showerror(
+                text["media_error_title"],
+                text["media_error"].format(error=error),
+                parent=dialog,
+            )
+            return
+
+        self.selected_cover_path = selected_path
+        self.cover_filename_label.configure(text=Path(selected_path).name)
+        self.cover_preview_label.configure(
+            image=self.cover_preview_image,
+            text="",
+        )
+
+    def _save_quiz_pack(self, dialog):
+        text = ADD_QUIZ_TEXT[self.language]
+        name = self.quiz_metadata_entries["quiz_name"].get().strip()
+        author = self.quiz_metadata_entries["author"].get().strip()
+        tags = [
+            tag.strip()
+            for tag in self.quiz_metadata_entries["tags"].get().split(",")
+            if tag.strip()
+        ]
+        if not name:
+            messagebox.showerror(
+                text["validation_title"],
+                text["name_required"],
+                parent=dialog,
+            )
+            return
+        if not author:
+            messagebox.showerror(
+                text["validation_title"],
+                text["author_required"],
+                parent=dialog,
+            )
+            return
+
+        try:
+            saved = self.quiz_game.create_quiz_pack(
+                name,
+                author,
+                tags,
+                self.draft_questions,
+                self.selected_cover_path,
+            )
+        except (OSError, ValueError) as error:
+            messagebox.showerror(
+                text["save_error_title"],
+                f"{text['save_error']}\n{error}",
+                parent=dialog,
+            )
+            return
+        if not saved:
+            messagebox.showerror(
+                text["save_error_title"],
+                text["save_error"],
+                parent=dialog,
+            )
+            return
+
+        _stop_audio_file()
         dialog.destroy()
-        self._show_prototype_notice()
+        self.app._open_quiz_list(
+            created_pack_name={"en": name, "ko": name}
+        )
 
 
 class PlayQuizFrame(ctk.CTkFrame):
-    def __init__(self, app):
+    def __init__(self, app, quizzes=None, quiz_name=None):
         super().__init__(app, fg_color=COLORS["background"])
         self.app = app
         self.language = app.language
         self.quiz_game = QuizGame()
+        self.quizzes = (
+            self.quiz_game.quizzes if quizzes is None else list(quizzes)
+        )
+        self.quiz_name = quiz_name
         self.question_index = 0
         self.current_score = 0
         self.selected_answer = None
@@ -1071,7 +1527,8 @@ class PlayQuizFrame(ctk.CTkFrame):
         self.last_answer_correct = None
         self.quiz_finished = False
         self.new_best_saved = False
-        self.save_failed = False
+        self.player_name = None
+        self.submission_dialog = None
         self.answer_buttons = []
 
         self._build_header()
@@ -1190,26 +1647,26 @@ class PlayQuizFrame(ctk.CTkFrame):
             font=ctk.CTkFont(size=12, weight="bold"),
         ).pack(side="right")
 
-        audio_card = ctk.CTkFrame(
+        self.media_card = ctk.CTkFrame(
             card,
             fg_color=COLORS["surface_low"],
             border_width=1,
             border_color=COLORS["border"],
             corner_radius=10,
         )
-        audio_card.pack(fill="x", padx=24, pady=(0, 18))
+        self.media_card.pack(fill="x", padx=24, pady=(0, 18))
 
-        record = ctk.CTkFrame(
-            audio_card,
+        self.record_visual = ctk.CTkFrame(
+            self.media_card,
             width=100,
             height=100,
             corner_radius=50,
             fg_color="#202B27",
         )
-        record.pack(side="left", padx=18, pady=14)
-        record.pack_propagate(False)
+        self.record_visual.pack(side="left", padx=18, pady=14)
+        self.record_visual.pack_propagate(False)
         groove = ctk.CTkFrame(
-            record,
+            self.record_visual,
             width=68,
             height=68,
             corner_radius=34,
@@ -1225,10 +1682,19 @@ class PlayQuizFrame(ctk.CTkFrame):
         )
         center.place(relx=0.5, rely=0.5, anchor="center")
 
-        audio_details = ctk.CTkFrame(audio_card, fg_color="transparent")
-        audio_details.pack(side="left", fill="both", expand=True, padx=(0, 18), pady=14)
+        self.audio_details = ctk.CTkFrame(
+            self.media_card,
+            fg_color="transparent",
+        )
+        self.audio_details.pack(
+            side="left",
+            fill="both",
+            expand=True,
+            padx=(0, 18),
+            pady=14,
+        )
         self.audio_title = ctk.CTkLabel(
-            audio_details,
+            self.audio_details,
             text="",
             text_color=COLORS["text"],
             font=ctk.CTkFont(size=17, weight="bold"),
@@ -1236,7 +1702,7 @@ class PlayQuizFrame(ctk.CTkFrame):
         )
         self.audio_title.pack(anchor="w")
         self.audio_description = ctk.CTkLabel(
-            audio_details,
+            self.audio_details,
             text="",
             text_color=COLORS["text_muted"],
             font=ctk.CTkFont(size=13),
@@ -1246,22 +1712,23 @@ class PlayQuizFrame(ctk.CTkFrame):
         )
         self.audio_description.pack(fill="x", anchor="w", pady=(5, 6))
         self.audio_status = ctk.CTkLabel(
-            audio_details,
+            self.audio_details,
             text="",
             text_color=COLORS["text_muted"],
             font=ctk.CTkFont(size=12),
             anchor="w",
         )
         self.audio_status.pack(anchor="w")
+        self.image_preview_label = ctk.CTkLabel(self.media_card, text="")
         self.audio_button = ctk.CTkButton(
-            audio_card,
+            self.media_card,
             text="",
             width=128,
             height=38,
             fg_color=COLORS["primary"],
             hover_color=COLORS["primary_hover"],
             text_color=COLORS["surface"],
-            command=self._show_audio_notice,
+            command=self._toggle_question_audio,
         )
         self.audio_button.pack(side="right", padx=18, pady=14)
 
@@ -1391,7 +1858,7 @@ class PlayQuizFrame(ctk.CTkFrame):
     def _apply_language(self):
         text = PLAY_QUIZ_TEXT[self.language]
         self.back_button.configure(text=text["back"])
-        total_questions = len(self.quiz_game.quizzes)
+        total_questions = len(self.quizzes)
         if self.quiz_finished:
             self.progress_label.configure(text=text["complete"])
             self.progress_bar.set(1 if total_questions else 0)
@@ -1409,11 +1876,9 @@ class PlayQuizFrame(ctk.CTkFrame):
         self.score_label.configure(
             text=text["score"].format(score=self.current_score)
         )
-        self.question_badge.configure(text=text["badge"])
-        self.audio_title.configure(text=text["audio_title"])
-        self.audio_description.configure(text=text["audio_description"])
-        self.audio_status.configure(text=text["audio_ready"])
-        self.audio_button.configure(text=text["play_audio"])
+        self.question_badge.configure(
+            text=self._current_quiz_name(language=self.language)
+        )
         current_quiz = self._current_quiz()
         if current_quiz is None:
             self.question_label.configure(text=text["no_questions"])
@@ -1421,6 +1886,7 @@ class PlayQuizFrame(ctk.CTkFrame):
         else:
             self.question_label.configure(text=current_quiz.question)
             self.feedback_label.configure(text=self._feedback_text(text))
+        self._apply_question_media(current_quiz, text)
 
         for index, button in enumerate(self.answer_buttons):
             if current_quiz is not None and index < len(current_quiz.choices):
@@ -1455,18 +1921,14 @@ class PlayQuizFrame(ctk.CTkFrame):
         )
         self.result_best_score_label.configure(
             text=text["best_score"].format(
-                score=self.quiz_game.best_score,
+                score=self._best_score_for_quiz(),
                 total=total_questions,
             )
         )
-        if self.save_failed:
-            result_status = text["save_failed_result"]
-        elif self.new_best_saved:
+        if self.new_best_saved:
             result_status = text["new_best"]
         else:
-            result_status = text["no_new_best"].format(
-                score=self.quiz_game.best_score
-            )
+            result_status = text["score_submitted"]
         self.result_status_label.configure(text=result_status)
         self.replay_button.configure(text=text["replay"])
         self.result_back_button.configure(text=text["result_back"])
@@ -1487,9 +1949,121 @@ class PlayQuizFrame(ctk.CTkFrame):
         self._apply_language()
 
     def _current_quiz(self):
-        if not self.quiz_game.quizzes or self.quiz_finished:
+        if not self.quizzes or self.quiz_finished:
             return None
-        return self.quiz_game.quizzes[self.question_index]
+        return self.quizzes[self.question_index]
+
+    def _current_quiz_name(self, language=None):
+        language = language or self.language
+        if isinstance(self.quiz_name, dict):
+            return self.quiz_name.get(language) or self.quiz_name.get("en")
+        return self.quiz_name or PLAY_QUIZ_TEXT[language]["badge"]
+
+    def _quiz_record_name(self):
+        if isinstance(self.quiz_name, dict):
+            return self.quiz_name.get("en") or self.quiz_name.get(self.language)
+        return self.quiz_name or PLAY_QUIZ_TEXT["en"]["badge"]
+
+    def _best_score_for_quiz(self):
+        quiz_name = self._quiz_record_name()
+        matching_scores = [
+            record["score"]
+            for record in self.quiz_game.score_records
+            if record["quiz_name"] == quiz_name
+            and record["total"] == len(self.quizzes)
+        ]
+        return max(matching_scores, default=0)
+
+    def _apply_question_media(self, quiz, text):
+        if quiz is None or quiz.media_type == "text":
+            _stop_audio_file()
+            self.media_card.pack_forget()
+            return
+
+        if not self.media_card.winfo_manager():
+            self.media_card.pack(
+                fill="x",
+                before=self.question_label,
+                padx=24,
+                pady=(0, 18),
+            )
+
+        if quiz.media_type == "audio":
+            self.media_card.pack_configure(fill="x", anchor="w")
+            self.image_preview_label.pack_forget()
+            if not self.record_visual.winfo_manager():
+                self.record_visual.pack(side="left", padx=18, pady=14)
+            if not self.audio_details.winfo_manager():
+                self.audio_details.pack(
+                    side="left",
+                    fill="both",
+                    expand=True,
+                    padx=(0, 18),
+                    pady=14,
+                )
+            if not self.audio_button.winfo_manager():
+                self.audio_button.pack(side="right", padx=18, pady=14)
+            self.audio_title.configure(text=text["audio_title"])
+            self.audio_description.configure(text=text["audio_description"])
+            self.audio_status.configure(
+                text=Path(quiz.media_path).name
+                if quiz.media_path
+                else text["audio_ready"]
+            )
+            is_playing = (
+                pygame.mixer.get_init() is not None
+                and pygame.mixer.music.get_busy()
+            )
+            self.audio_button.configure(
+                text=text["stop_audio"] if is_playing else text["play_audio"]
+            )
+            return
+
+        _stop_audio_file()
+        self.media_card.pack_configure(fill="none", anchor="center")
+        self.record_visual.pack_forget()
+        self.audio_details.pack_forget()
+        self.audio_button.pack_forget()
+        if not self.image_preview_label.winfo_manager():
+            self.image_preview_label.pack(
+                fill="none",
+                expand=False,
+                padx=18,
+                pady=14,
+            )
+        else:
+            self.image_preview_label.pack_configure(
+                fill="none",
+                expand=False,
+            )
+        self.media_preview_image = None
+        if quiz.media_path:
+            try:
+                image_path = self.quiz_game.resolve_media_path(quiz.media_path)
+                max_width = max(
+                    320,
+                    min(900, self.app.winfo_width() - 180),
+                )
+                self.media_preview_image, image_size = _create_responsive_ctk_image(
+                    image_path,
+                    (max_width, 480),
+                )
+                self.image_preview_label.configure(
+                    image=self.media_preview_image,
+                    text="",
+                    width=image_size[0],
+                    height=image_size[1],
+                )
+                return
+            except (OSError, ValueError):
+                pass
+        self.image_preview_label.configure(
+            image=None,
+            text=text["image_missing"],
+            text_color=COLORS["error"],
+            width=420,
+            height=90,
+        )
 
     def _feedback_text(self, text):
         if not self.answer_locked:
@@ -1553,15 +2127,32 @@ class PlayQuizFrame(ctk.CTkFrame):
             self.current_score += 1
         self._apply_language()
 
-    def _show_audio_notice(self):
-        self.audio_status.configure(
-            text=PLAY_QUIZ_TEXT[self.language]["audio_unavailable"]
-        )
+    def _toggle_question_audio(self):
+        quiz = self._current_quiz()
+        if quiz is None or quiz.media_type != "audio" or not quiz.media_path:
+            return
+        try:
+            if pygame.mixer.get_init() and pygame.mixer.music.get_busy():
+                _stop_audio_file()
+            else:
+                _play_audio_file(
+                    self.quiz_game.resolve_media_path(quiz.media_path)
+                )
+        except (OSError, ValueError, pygame.error) as error:
+            text = PLAY_QUIZ_TEXT[self.language]
+            messagebox.showerror(
+                text["audio_error_title"],
+                text["audio_error"].format(error=error),
+                parent=self,
+            )
+            return
+        self._apply_question_media(quiz, PLAY_QUIZ_TEXT[self.language])
 
     def _advance_quiz(self):
         if not self.answer_locked or self.quiz_finished:
             return
-        if self.question_index + 1 < len(self.quiz_game.quizzes):
+        _stop_audio_file()
+        if self.question_index + 1 < len(self.quizzes):
             self.question_index += 1
             self.selected_answer = None
             self.answer_locked = False
@@ -1571,28 +2162,142 @@ class PlayQuizFrame(ctk.CTkFrame):
         self._finish_quiz()
 
     def _finish_quiz(self):
-        if self.quiz_finished or not self.quiz_game.quizzes:
+        if self.quiz_finished or not self.quizzes:
             return
 
-        self.quiz_finished = True
-        if self.current_score > self.quiz_game.best_score:
-            self.new_best_saved = self.quiz_game.update_best_score(
-                self.current_score
-            )
-            self.save_failed = not self.new_best_saved
-            if self.save_failed:
-                text = PLAY_QUIZ_TEXT[self.language]
-                messagebox.showerror(
-                    text["save_failed_title"],
-                    text["save_failed"],
-                    parent=self,
-                )
+        if (
+            self.submission_dialog is not None
+            and self.submission_dialog.winfo_exists()
+        ):
+            self.submission_dialog.focus_force()
+            return
 
+        _stop_audio_file()
+        text = PLAY_QUIZ_TEXT[self.language]
+        dialog = ctk.CTkToplevel(self)
+        self.submission_dialog = dialog
+        dialog.title(text["submit_score_title"])
+        dialog.geometry("420x280")
+        dialog.resizable(False, False)
+        dialog.transient(self.app)
+        dialog.grab_set()
+        dialog.protocol(
+            "WM_DELETE_WINDOW",
+            lambda: self._close_score_submission_dialog(dialog),
+        )
+
+        card = ctk.CTkFrame(
+            dialog,
+            fg_color=COLORS["surface"],
+            border_width=1,
+            border_color=COLORS["border"],
+            corner_radius=12,
+        )
+        card.pack(fill="both", expand=True, padx=20, pady=20)
+
+        ctk.CTkLabel(
+            card,
+            text=text["submit_score_title"],
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=21, weight="bold"),
+        ).pack(anchor="w", padx=22, pady=(22, 16))
+        ctk.CTkLabel(
+            card,
+            text=text["player_name"],
+            text_color=COLORS["text"],
+            font=ctk.CTkFont(size=13, weight="bold"),
+        ).pack(anchor="w", padx=22, pady=(0, 6))
+
+        name_entry = ctk.CTkEntry(
+            card,
+            height=40,
+            placeholder_text=text["player_name_placeholder"],
+            fg_color=COLORS["surface"],
+            border_color=COLORS["border"],
+            text_color=COLORS["text"],
+            placeholder_text_color=COLORS["text_muted"],
+        )
+        name_entry.pack(fill="x", padx=22)
+        name_entry.bind(
+            "<Return>",
+            lambda event: self._submit_score(dialog, event.widget),
+        )
+
+        actions = ctk.CTkFrame(card, fg_color="transparent")
+        actions.pack(fill="x", padx=22, pady=(22, 20))
+        ctk.CTkButton(
+            actions,
+            text=text["cancel"],
+            width=110,
+            fg_color=COLORS["surface_low"],
+            hover_color=COLORS["surface_hover"],
+            text_color=COLORS["text"],
+            border_width=1,
+            border_color=COLORS["border"],
+            command=lambda: self._close_score_submission_dialog(dialog),
+        ).pack(side="right", padx=(8, 0))
+        ctk.CTkButton(
+            actions,
+            text=text["finish"],
+            width=120,
+            fg_color=COLORS["primary"],
+            hover_color=COLORS["primary_hover"],
+            text_color=COLORS["surface"],
+            command=lambda: self._submit_score(dialog, name_entry),
+        ).pack(side="right")
+        name_entry.focus_set()
+
+    def _close_score_submission_dialog(self, dialog):
+        if self.submission_dialog is dialog:
+            self.submission_dialog = None
+        dialog.destroy()
+
+    def _submit_score(self, dialog, name_entry):
+        text = PLAY_QUIZ_TEXT[self.language]
+        name = name_entry.get().strip()
+        if not name:
+            messagebox.showerror(
+                text["submit_score_title"],
+                text["name_required"],
+                parent=dialog,
+            )
+            name_entry.focus_set()
+            return
+
+        previous_best = self._best_score_for_quiz()
+        try:
+            saved = self.quiz_game.submit_score(
+                name,
+                self.current_score,
+                len(self.quizzes),
+                self._quiz_record_name(),
+            )
+        except ValueError as error:
+            messagebox.showerror(
+                text["save_failed_title"],
+                f"{text['save_failed']}\n{error}",
+                parent=dialog,
+            )
+            return
+        if not saved:
+            messagebox.showerror(
+                text["save_failed_title"],
+                text["save_failed"],
+                parent=dialog,
+            )
+            return
+
+        self.player_name = name
+        self.new_best_saved = self.current_score > previous_best
+        self.quiz_finished = True
+        self.submission_dialog = None
+        dialog.destroy()
         self.question_card.pack_forget()
         self.result_card.pack(fill="x", padx=48, pady=48)
         self._apply_language()
 
     def _restart_quiz(self):
+        _stop_audio_file()
         self.question_index = 0
         self.current_score = 0
         self.selected_answer = None
@@ -1600,25 +2305,32 @@ class PlayQuizFrame(ctk.CTkFrame):
         self.last_answer_correct = None
         self.quiz_finished = False
         self.new_best_saved = False
-        self.save_failed = False
+        self.player_name = None
         self.result_card.pack_forget()
         self.question_card.pack(fill="x", padx=48, pady=28)
         self._apply_language()
 
+    def destroy(self):
+        _stop_audio_file()
+        super().destroy()
+
 
 class QuizListFrame(ctk.CTkFrame):
-    def __init__(self, app):
+    def __init__(self, app, created_pack_name=None, play_only=False):
         super().__init__(app, fg_color=COLORS["background"])
         self.app = app
         self.language = app.language
         self.quiz_game = QuizGame()
+        self.play_only = play_only
         self.detail_dialog = None
         self.selected_pack_index = None
-        self.play_notice_visible = False
-        self.notice_key = None
-        self.notice_pack_name = None
+        self.notice_key = "create_success" if created_pack_name else None
+        self.notice_pack_name = created_pack_name
+        self.visible_packs = []
         self.pack_title_buttons = []
         self.pack_author_labels = []
+        self.pack_action_buttons = []
+        self.cover_images = []
 
         self._build_header()
         self._build_quiz_list()
@@ -1708,6 +2420,17 @@ class QuizListFrame(ctk.CTkFrame):
         )
         self.subtitle.pack(fill="x", pady=(0, 14))
 
+        self.search_entry = ctk.CTkEntry(
+            section,
+            height=40,
+            fg_color=COLORS["surface"],
+            border_color=COLORS["border"],
+            text_color=COLORS["text"],
+            placeholder_text_color=COLORS["text_muted"],
+        )
+        self.search_entry.pack(fill="x", pady=(0, 12))
+        self.search_entry.bind("<KeyRelease>", self._search_quizzes)
+
         self.status_label = ctk.CTkLabel(
             section,
             text="",
@@ -1728,23 +2451,59 @@ class QuizListFrame(ctk.CTkFrame):
         )
         self._refresh_quiz_list()
 
+    def _matches_search(self, pack, query):
+        if not query:
+            return True
+
+        values = list(pack.get("name", {}).values())
+        values.append(pack.get("author", ""))
+        for tags in pack.get("tags", {}).values():
+            values.extend(tags)
+        search_content = " ".join(values).casefold()
+        return query in search_content
+
+    def _get_visible_packs(self):
+        entries = [
+            (index, pack)
+            for index, pack in enumerate(self.quiz_game.quiz_packs)
+            if not self.play_only or pack.get("questions")
+        ]
+
+        query = self.search_entry.get().strip().casefold()
+        return [
+            (index, pack)
+            for index, pack in entries
+            if self._matches_search(pack, query)
+        ]
+
+    def _search_quizzes(self, event):
+        if event.widget is self.search_entry:
+            self._refresh_quiz_list()
+
     def _refresh_quiz_list(self):
         for child in self.cards_frame.winfo_children():
             if child is not self.empty_label:
                 child.destroy()
 
+        self.visible_packs = self._get_visible_packs()
         self.pack_title_buttons = []
         self.pack_author_labels = []
-        if not self.quiz_game.quiz_packs:
-            self.empty_label.configure(
-                text=QUIZ_LIST_TEXT[self.language]["empty"]
-            )
+        self.pack_action_buttons = []
+        self.cover_images = []
+        text = QUIZ_LIST_TEXT[self.language]
+        if not self.visible_packs:
+            if self.search_entry.get().strip():
+                empty_text = text["no_results"]
+            elif self.play_only:
+                empty_text = text["no_playable_quizzes"]
+            else:
+                empty_text = text["empty"]
+            self.empty_label.configure(text=empty_text)
             self.empty_label.pack(fill="x", pady=40)
             return
 
         self.empty_label.pack_forget()
-        text = QUIZ_LIST_TEXT[self.language]
-        for index, pack in enumerate(self.quiz_game.quiz_packs):
+        for pack_index, pack in self.visible_packs:
             card = ctk.CTkFrame(
                 self.cards_frame,
                 height=112,
@@ -1756,24 +2515,22 @@ class QuizListFrame(ctk.CTkFrame):
             card.pack(fill="x", pady=6)
             card.pack_propagate(False)
 
-            cover = ctk.CTkFrame(
+            cover, cover_image = self._create_pack_cover(
                 card,
-                width=78,
-                height=78,
-                corner_radius=8,
-                fg_color=pack["color"],
+                pack,
+                (78, 78),
+                12,
             )
             cover.pack(side="left", padx=16, pady=16)
-            cover.pack_propagate(False)
-            ctk.CTkLabel(
-                cover,
-                text=pack["mark"],
-                text_color=pack["text_color"],
-                font=ctk.CTkFont(size=12, weight="bold"),
-            ).place(relx=0.5, rely=0.5, anchor="center")
+            if cover_image is not None:
+                self.cover_images.append(cover_image)
 
             details = ctk.CTkFrame(card, fg_color="transparent")
             details.pack(side="left", fill="both", expand=True, pady=14)
+            if self.play_only:
+                command = lambda selected=pack_index: self._play_quiz_pack(selected)
+            else:
+                command = lambda selected=pack_index: self._open_quiz_details(selected)
             title_button = ctk.CTkButton(
                 details,
                 text=pack["name"][self.language],
@@ -1783,12 +2540,12 @@ class QuizListFrame(ctk.CTkFrame):
                 text_color=COLORS["text"],
                 font=ctk.CTkFont(size=16, weight="bold"),
                 anchor="w",
-                command=lambda selected=index: self._open_quiz_details(selected),
+                command=command,
             )
             title_button.pack(fill="x", anchor="w")
             author_label = ctk.CTkLabel(
                 details,
-                text=f"{text['author']} {pack['author']}",
+                text=self._pack_summary(pack, text),
                 text_color=COLORS["text_muted"],
                 font=ctk.CTkFont(size=13),
                 anchor="w",
@@ -1797,33 +2554,68 @@ class QuizListFrame(ctk.CTkFrame):
             self.pack_title_buttons.append(title_button)
             self.pack_author_labels.append(author_label)
 
-            ctk.CTkButton(
-                card,
-                text="›",
-                width=38,
-                height=38,
-                fg_color="transparent",
-                hover_color=COLORS["surface_hover"],
-                text_color=COLORS["text_muted"],
-                font=ctk.CTkFont(size=25),
-                command=lambda selected=index: self._open_quiz_details(selected),
-            ).pack(side="right", padx=(0, 14))
+            if self.play_only:
+                action_button = ctk.CTkButton(
+                    card,
+                    text=text["play_button"],
+                    width=110,
+                    height=38,
+                    fg_color=COLORS["primary"],
+                    hover_color=COLORS["primary_hover"],
+                    text_color=COLORS["surface"],
+                    command=lambda selected=pack_index: self._play_quiz_pack(selected),
+                )
+                action_button.pack(side="right", padx=16)
+            else:
+                action_button = ctk.CTkButton(
+                    card,
+                    text="›",
+                    width=38,
+                    height=38,
+                    fg_color="transparent",
+                    hover_color=COLORS["surface_hover"],
+                    text_color=COLORS["text_muted"],
+                    font=ctk.CTkFont(size=25),
+                    command=lambda selected=pack_index: self._open_quiz_details(selected),
+                )
+                action_button.pack(side="right", padx=(0, 14))
+            self.pack_action_buttons.append(action_button)
 
     def _apply_language(self):
         text = QUIZ_LIST_TEXT[self.language]
         self.back_button.configure(text=text["back"])
-        self.page_title.configure(text=text["title"])
-        self.page_badge.configure(text=text["badge"])
-        self.subtitle.configure(text=text["subtitle"])
+        self.page_title.configure(
+            text=text["select_title"] if self.play_only else text["title"]
+        )
+        self.page_badge.configure(
+            text=text["select_badge"] if self.play_only else text["badge"]
+        )
+        self.subtitle.configure(
+            text=text["select_subtitle"] if self.play_only else text["subtitle"]
+        )
+        self.search_entry.configure(
+            placeholder_text=text["search_placeholder"]
+        )
 
-        for index, pack in enumerate(self.quiz_game.quiz_packs):
+        for index, (_, pack) in enumerate(self.visible_packs):
             self.pack_title_buttons[index].configure(
                 text=pack["name"][self.language]
             )
             self.pack_author_labels[index].configure(
-                text=f"{text['author']} {pack['author']}"
+                text=self._pack_summary(pack, text)
             )
-        self.empty_label.configure(text=text["empty"])
+            if self.play_only:
+                self.pack_action_buttons[index].configure(
+                    text=text["play_button"]
+                )
+        if not self.visible_packs:
+            if self.search_entry.get().strip():
+                empty_text = text["no_results"]
+            elif self.play_only:
+                empty_text = text["no_playable_quizzes"]
+            else:
+                empty_text = text["empty"]
+            self.empty_label.configure(text=empty_text)
         self.status_label.configure(
             text=(
                 text[self.notice_key].format(
@@ -1852,9 +2644,53 @@ class QuizListFrame(ctk.CTkFrame):
         self.app._set_language(language)
         self._apply_language()
 
+    def _pack_summary(self, pack, text):
+        question_count = len(pack.get("questions", []))
+        return (
+            f"{text['author']} {pack['author']} · "
+            f"{text['question_count'].format(count=question_count)}"
+        )
+
+    def _create_pack_cover(self, parent, pack, size, mark_font_size):
+        cover = ctk.CTkFrame(
+            parent,
+            width=size[0],
+            height=size[1],
+            corner_radius=8,
+            fg_color=pack["color"],
+        )
+        cover.pack_propagate(False)
+        cover_image = None
+        missing_image = False
+        if pack.get("cover_path"):
+            try:
+                cover_image = _create_ctk_image(
+                    self.quiz_game.resolve_media_path(pack["cover_path"]),
+                    size,
+                )
+            except (OSError, ValueError):
+                missing_image = True
+
+        if cover_image is not None:
+            ctk.CTkLabel(
+                cover,
+                image=cover_image,
+                text="",
+            ).place(relx=0.5, rely=0.5, anchor="center")
+        else:
+            ctk.CTkLabel(
+                cover,
+                text="!" if missing_image else pack["mark"],
+                text_color=COLORS["error"] if missing_image else pack["text_color"],
+                font=ctk.CTkFont(
+                    size=mark_font_size,
+                    weight="bold",
+                ),
+            ).place(relx=0.5, rely=0.5, anchor="center")
+        return cover, cover_image
+
     def _open_quiz_details(self, pack_index):
         self.selected_pack_index = pack_index
-        self.play_notice_visible = False
         pack = self.quiz_game.quiz_packs[pack_index]
 
         dialog = ctk.CTkToplevel(self)
@@ -1878,21 +2714,15 @@ class QuizListFrame(ctk.CTkFrame):
 
         summary = ctk.CTkFrame(content, fg_color="transparent")
         summary.pack(fill="x", padx=22, pady=(22, 18))
-        cover = ctk.CTkFrame(
+        cover, cover_image = self._create_pack_cover(
             summary,
-            width=104,
-            height=104,
-            corner_radius=10,
-            fg_color=pack["color"],
+            pack,
+            (104, 104),
+            16,
         )
         cover.pack(side="left", padx=(0, 18))
-        cover.pack_propagate(False)
-        ctk.CTkLabel(
-            cover,
-            text=pack["mark"],
-            text_color=pack["text_color"],
-            font=ctk.CTkFont(size=16, weight="bold"),
-        ).place(relx=0.5, rely=0.5, anchor="center")
+        if cover_image is not None:
+            self.detail_cover_image = cover_image
 
         title_details = ctk.CTkFrame(summary, fg_color="transparent")
         title_details.pack(side="left", fill="both", expand=True)
@@ -1962,7 +2792,7 @@ class QuizListFrame(ctk.CTkFrame):
             fg_color=COLORS["primary"],
             hover_color=COLORS["primary_hover"],
             text_color=COLORS["surface"],
-            command=self._show_play_notice,
+            command=self._play_selected_pack,
         )
         self.detail_play_button.pack(side="right")
         self.detail_delete_button = ctk.CTkButton(
@@ -1993,8 +2823,15 @@ class QuizListFrame(ctk.CTkFrame):
         self.detail_back_button.configure(text=text["detail_back"])
         self.detail_play_button.configure(text=text["detail_play"])
         self.detail_delete_button.configure(text=text["delete"])
+        question_count = len(
+            self.quiz_game.get_quiz_pack_questions(self.selected_pack_index)
+        )
         self.detail_status.configure(
-            text=text["play_notice"] if self.play_notice_visible else ""
+            text=(
+                text["question_count"].format(count=question_count)
+                if question_count
+                else text["play_notice"]
+            )
         )
 
         for child in self.detail_tags.winfo_children():
@@ -2010,10 +2847,37 @@ class QuizListFrame(ctk.CTkFrame):
                 font=ctk.CTkFont(size=12),
             ).pack(side="left", padx=(0, 8), pady=4)
 
-    def _show_play_notice(self):
-        self.play_notice_visible = True
-        self.detail_status.configure(
-            text=QUIZ_LIST_TEXT[self.language]["play_notice"]
+    def _play_quiz_pack(self, pack_index):
+        questions = self.quiz_game.get_quiz_pack_questions(pack_index)
+        quiz_name = self.quiz_game.quiz_packs[pack_index]["name"]
+
+        if not questions:
+            self.status_label.configure(
+                text=QUIZ_LIST_TEXT[self.language]["play_notice"]
+            )
+            return
+
+        self.app._open_play_quiz(
+            quizzes=questions,
+            quiz_name=quiz_name,
+        )
+
+    def _play_selected_pack(self):
+        if self.selected_pack_index is None:
+            return
+        questions = self.quiz_game.get_quiz_pack_questions(
+            self.selected_pack_index
+        )
+        if not questions:
+            self.detail_status.configure(
+                text=QUIZ_LIST_TEXT[self.language]["play_notice"]
+            )
+            return
+        quiz_name = self.quiz_game.quiz_packs[self.selected_pack_index]["name"]
+        self._close_detail_dialog()
+        self.app._open_play_quiz(
+            quizzes=questions,
+            quiz_name=quiz_name,
         )
 
     def _delete_selected_pack(self):
@@ -2031,7 +2895,14 @@ class QuizListFrame(ctk.CTkFrame):
         if not confirmed:
             return
 
-        if not self.quiz_game.delete_quiz_pack(self.selected_pack_index):
+        media_cleanup_failed = False
+        try:
+            deleted = self.quiz_game.delete_quiz_pack(self.selected_pack_index)
+        except QuizMediaCleanupError:
+            deleted = True
+            media_cleanup_failed = True
+
+        if not deleted:
             messagebox.showerror(
                 text["delete_title"],
                 text["delete_failure"],
@@ -2044,13 +2915,18 @@ class QuizListFrame(ctk.CTkFrame):
         self.notice_pack_name = pack["name"]
         self._refresh_quiz_list()
         self._apply_language()
+        if media_cleanup_failed:
+            messagebox.showwarning(
+                text["delete_title"],
+                text["delete_media_failure"],
+                parent=self,
+            )
 
     def _close_detail_dialog(self):
         if self.detail_dialog is not None:
             self.detail_dialog.destroy()
             self.detail_dialog = None
             self.selected_pack_index = None
-            self.play_notice_visible = False
 
 
 class CheckScoreFrame(ctk.CTkFrame):
@@ -2058,9 +2934,20 @@ class CheckScoreFrame(ctk.CTkFrame):
         super().__init__(app, fg_color=COLORS["background"])
         self.app = app
         self.language = app.language
+        self.quiz_game = QuizGame()
+        self.score_records = sorted(
+            self.quiz_game.score_records,
+            key=lambda record: (
+                record["score"] / record["total"],
+                record["score"],
+            ),
+            reverse=True,
+        )
         self.podium_people = {}
         self.podium_score_labels = {}
+        self.podium_quiz_labels = {}
         self.other_score_labels = {}
+        self.other_quiz_labels = {}
 
         self._build_header()
         self._build_scoreboard()
@@ -2159,7 +3046,11 @@ class CheckScoreFrame(ctk.CTkFrame):
         )
         self.podium_name_labels = {}
         for rank, column, height in podium_layout:
-            person = SAMPLE_RANKS[rank - 1]
+            person = (
+                self.score_records[rank - 1]
+                if len(self.score_records) >= rank
+                else None
+            )
             self.podium_people[rank] = person
             is_first = rank == 1
             card = ctk.CTkFrame(
@@ -2201,7 +3092,7 @@ class CheckScoreFrame(ctk.CTkFrame):
 
             name_label = ctk.CTkLabel(
                 card,
-                text=person["name"],
+                text=person["name"] if person else "",
                 text_color=COLORS["text"],
                 font=ctk.CTkFont(
                     size=20 if is_first else 17,
@@ -2210,6 +3101,16 @@ class CheckScoreFrame(ctk.CTkFrame):
             )
             name_label.pack(pady=(0, 6))
             self.podium_name_labels[rank] = name_label
+
+            quiz_label = ctk.CTkLabel(
+                card,
+                text=person["quiz_name"] if person else "",
+                text_color=COLORS["text_muted"],
+                font=ctk.CTkFont(size=11),
+                wraplength=150,
+            )
+            quiz_label.pack(pady=(0, 6))
+            self.podium_quiz_labels[rank] = quiz_label
 
             score_label = ctk.CTkLabel(
                 card,
@@ -2241,7 +3142,7 @@ class CheckScoreFrame(ctk.CTkFrame):
         )
         other_ranks.pack(fill="x")
         self.other_name_labels = {}
-        for rank, person in enumerate(SAMPLE_RANKS[3:], start=4):
+        for rank, person in enumerate(self.score_records[3:], start=4):
             row = ctk.CTkFrame(other_ranks, fg_color="transparent")
             row.pack(fill="x", padx=18, pady=10)
 
@@ -2253,15 +3154,27 @@ class CheckScoreFrame(ctk.CTkFrame):
                 font=ctk.CTkFont(size=13, weight="bold"),
                 anchor="w",
             ).pack(side="left")
+            details = ctk.CTkFrame(row, fg_color="transparent")
+            details.pack(side="left", fill="x", expand=True)
             name_label = ctk.CTkLabel(
-                row,
+                details,
                 text=person["name"],
                 text_color=COLORS["text"],
                 font=ctk.CTkFont(size=14),
                 anchor="w",
             )
-            name_label.pack(side="left", fill="x", expand=True)
+            name_label.pack(anchor="w")
             self.other_name_labels[rank] = name_label
+
+            quiz_label = ctk.CTkLabel(
+                details,
+                text=person["quiz_name"],
+                text_color=COLORS["text_muted"],
+                font=ctk.CTkFont(size=11),
+                anchor="w",
+            )
+            quiz_label.pack(anchor="w")
+            self.other_quiz_labels[rank] = quiz_label
 
             score_label = ctk.CTkLabel(
                 row,
@@ -2272,7 +3185,7 @@ class CheckScoreFrame(ctk.CTkFrame):
             score_label.pack(side="right")
             self.other_score_labels[rank] = score_label
 
-            if rank < 6:
+            if rank < len(self.score_records):
                 ctk.CTkFrame(
                     other_ranks,
                     height=1,
@@ -2289,6 +3202,17 @@ class CheckScoreFrame(ctk.CTkFrame):
         )
         self.sample_note.pack(fill="x", pady=(16, 0))
 
+    @staticmethod
+    def _format_score(person, text):
+        if person is None:
+            return text["empty_value"]
+        percentage = round(100 * person["score"] / person["total"])
+        return text["score_format"].format(
+            score=person["score"],
+            total=person["total"],
+            percent=percentage,
+        )
+
     def _apply_language(self):
         text = SCOREBOARD_TEXT[self.language]
         self.back_button.configure(text=text["back"])
@@ -2296,15 +3220,25 @@ class CheckScoreFrame(ctk.CTkFrame):
         self.page_badge.configure(text=text["badge"])
         self.top_ranks_title.configure(text=text["top"])
         self.other_ranks_title.configure(text=text["other"])
-        self.sample_note.configure(text=text["sample_note"])
+        self.sample_note.configure(
+            text=text["score_note"] if self.score_records else text["empty_note"]
+        )
 
         for rank, person in self.podium_people.items():
-            self.podium_score_labels[rank].configure(
-                text=f"{person['score']} {text['unit']}"
+            self.podium_name_labels[rank].configure(
+                text=person["name"] if person else text["empty_value"]
             )
-        for rank, person in enumerate(SAMPLE_RANKS[3:], start=4):
+            self.podium_quiz_labels[rank].configure(
+                text=person["quiz_name"] if person else ""
+            )
+            self.podium_score_labels[rank].configure(
+                text=self._format_score(person, text)
+            )
+        for rank, person in enumerate(self.score_records[3:], start=4):
+            self.other_name_labels[rank].configure(text=person["name"])
+            self.other_quiz_labels[rank].configure(text=person["quiz_name"])
             self.other_score_labels[rank].configure(
-                text=f"{person['score']} {text['unit']}"
+                text=self._format_score(person, text)
             )
 
         for language, button in self.language_buttons.items():

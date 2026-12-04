@@ -4,7 +4,7 @@
 
 A Korean pop-culture quiz project built with Python for Mission 2: Build a
 Quiz Game with Python. It includes the required terminal game and an optional
-CustomTkinter GUI that is being added screen by screen.
+bilingual CustomTkinter GUI.
 
 ## Quiz Topic
 
@@ -15,7 +15,8 @@ enjoy and want to explore through the game.
 
 - Python 3.10 or higher
 - The terminal version uses only the Python standard library.
-- The optional GUI requires CustomTkinter and Pillow.
+- The optional GUI requires CustomTkinter and Pillow. Pygame is used for
+  MP3/WAV playback.
 
 ## How to Run the Terminal Version
 
@@ -30,7 +31,7 @@ The terminal version starts with five built-in quizzes if there is no saved
 
 ## How to Run the GUI
 
-Install the GUI dependency and start the app:
+Install the GUI dependencies and start the app:
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -48,39 +49,44 @@ python -m unittest discover -s tests
 ## Features
 
 - Terminal quiz: play, add, list, and save quizzes; check the best score.
-- GUI: bilingual English/Korean main menu with Play, Add, List, Score, and Exit
-- GUI: bilingual main menu with consistently sized icons, plus an Add Quiz
-  editor prototype with question types, four answer fields, and a quiz details
-  dialog. The form is visual only and does not save data yet.
-- GUI: bilingual Play Quiz screen loads saved questions, checks selected answers,
-  tracks the session score, and saves a new best score to `state.json`. Audio
-  playback is not connected.
+- GUI: bilingual English/Korean main menu with Play, Add, List, Score, and Exit.
+- GUI: bilingual Add Quiz editor lets you add text, audio, and image questions
+  to a draft list, then save them as a named collection in `state.json`.
+  Selected media files are copied to a quiz-named subfolder in `quiz_media/`.
+- GUI: bilingual Play Quiz screen checks answers, plays attached audio or
+  displays responsive question images without stretching them, and submits
+  named scores to `state.json`.
+- GUI: Play Quiz opens a searchable quiz picker using playable collections
+  from the Quiz List.
 - GUI: bilingual Quiz List shows named collections from `quiz_packs` in
-  `state.json`. Its details dialog has Play, Back, and confirmation-protected
-  Delete Quiz actions. Starting a collection is not connected yet.
-- GUI: bilingual Check Score scoreboard prototype with podium and additional
-  rankings. Its displayed names and scores are sample data; saved quiz scores
-  are not connected to this screen yet.
+  `state.json`, with search by name, author, or tag. Its details dialog can
+  play the collection's questions or confirmation-delete the collection.
+- GUI: bilingual Check Score scoreboard ranks submitted results by percentage
+  and shows the player name, quiz, and score.
 - Five built-in K-pop quiz questions for the terminal game.
 
 ## Code Structure
 
 - `Quiz` represents a question, its four choices, and its answer.
 - `QuizGame` manages the menu, quizzes, scores, and saved data.
-- `SoriQuizApp` displays the optional graphical main menu and routes to the GUI screens.
-- `AddQuizFrame` is a visual-only prototype; `PlayQuizFrame` runs quizzes and
-  saves new best scores through `QuizGame`.
-- `QuizListFrame` displays saved collections and uses `QuizGame` to persist deletions.
-- `CheckScoreFrame` displays the bilingual sample scoreboard.
+- `SoriQuizApp` displays the graphical main menu and routes to the GUI screens.
+- `AddQuizFrame` creates question drafts and saves quiz collections through
+  `QuizGame`.
+- `PlayQuizFrame` runs built-in or collection questions, plays attached media,
+  and saves named score submissions.
+- `QuizListFrame` displays and searches saved collections. In Play Quiz mode it
+  also lists playable choices and launches the selected quiz.
+- `CheckScoreFrame` displays saved scores in a bilingual leaderboard.
 
 ## File Structure
 
 ```text
 .
 |-- quiz.py          # Terminal quiz game and data classes
-|-- soriquiz_app.py  # CustomTkinter graphical menu and screen prototypes
+|-- soriquiz_app.py  # CustomTkinter graphical menu and screens
 |-- requirements.txt # GUI dependencies
-|-- state.json       # Generated saved quizzes and best score
+|-- state.json       # Generated quizzes, scores, and best score
+|-- quiz_media/      # Quiz-named folders containing copied media files
 |-- README.md        # Project overview and instructions
 |-- tests/
 |   `-- test_quiz_state.py
@@ -91,11 +97,15 @@ python -m unittest discover -s tests
 ## Data File: `state.json`
 
 The game stores `state.json` in the project root using UTF-8 encoding. It
-contains a `quizzes` list, a `quiz_packs` list for the GUI collection cards,
-and a `best_score`. Each quiz has a question, four choices, and an answer
-number from 1 to 4. Each quiz pack stores its bilingual name, author, tags, and
-cover style. Deleting a pack updates only `quiz_packs`, preserving the quiz
-questions and best score.
+contains a `quizzes` list for the terminal game, a `quiz_packs` list for GUI
+collections, a `best_score`, and a `score_records` list. Each question has four
+choices and an answer number from 1 to 4. A GUI quiz pack stores its name,
+author, tags, questions, and optional cover image. Question audio/images and
+cover images are copied into `quiz_media/<quiz-name>/`; JSON stores paths
+relative to the project folder. Each submitted score record stores the player
+name, score, question total, and quiz name.
+Deleting a pack preserves the terminal quiz list, best score, and submitted
+score records, and removes its associated media files and quiz folder.
 
 Example:
 
@@ -106,6 +116,14 @@ Example:
       "question": "Which keyword defines a Python function?",
       "choices": ["class", "def", "function", "make"],
       "answer": 2
+    }
+  ],
+  "score_records": [
+    {
+      "name": "Mina",
+      "score": 3,
+      "total": 5,
+      "quiz_name": "K-Pop Quiz"
     }
   ],
   "quiz_packs": [
@@ -121,10 +139,20 @@ Example:
       },
       "mark": "K-POP",
       "color": "#C8E7D7",
-      "text_color": "#1B352B"
+      "text_color": "#1B352B",
+      "questions": [
+        {
+          "question": "Which group released 'Dynamite'?",
+          "choices": ["BTS", "EXO", "TWICE", "NCT"],
+          "answer": 1,
+          "media_type": "audio",
+          "media_path": "quiz_media/Iconic K-Pop & Choice Tracks/question.mp3"
+        }
+      ],
+      "cover_path": "quiz_media/Iconic K-Pop & Choice Tracks/cover.png"
     }
   ],
-  "best_score": 0
+  "best_score": 3
 }
 ```
 
