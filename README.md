@@ -1,22 +1,23 @@
-# Python Quiz Game
+# 뭐게 Quiz
 
 ## Project Overview
 
-A terminal-based quiz game built with Python for Mission 2: Build a Quiz Game
-with Python. The game has a menu to play quizzes, add a quiz, list saved
-quizzes, check the best score, and exit.
+A Korean pop-culture quiz project built with Python for Mission 2: Build a
+Quiz Game with Python. It includes the required terminal game and an optional
+CustomTkinter GUI that is being added screen by screen.
 
 ## Quiz Topic
 
-The quizzes focus on Python and basic IT. I chose this topic to review the
-programming concepts I am learning while building the game.
+The quizzes focus on K-pop and Korean pop culture because they are topics I
+enjoy and want to explore through the game.
 
 ## Requirements
 
 - Python 3.10 or higher
-- No third-party packages
+- The terminal version uses only the Python standard library.
+- The optional GUI requires CustomTkinter.
 
-## How to Run
+## How to Run the Terminal Version
 
 Open a terminal in this project folder and run:
 
@@ -24,32 +25,42 @@ Open a terminal in this project folder and run:
 python quiz.py
 ```
 
-The program starts with five built-in quizzes if there is no saved `state.json`.
+The terminal version starts with five built-in quizzes if there is no saved
+`state.json`.
+
+## How to Run the GUI
+
+Install the GUI dependency and start the app:
+
+```powershell
+python -m pip install -r requirements.txt
+python soriquiz_app.py
+```
 
 ## Features
 
-- Play the saved quizzes and see the result
-- Add a quiz with four choices
-- List saved quizzes
-- Check the best score
-- Save quizzes and the best score between runs
-- Use the default quizzes if `state.json` is missing or invalid
-- Validate numeric input and handle Ctrl+C or end-of-input safely
+- Terminal quiz: play, add, list, and save quizzes; check the best score.
+- GUI: bilingual English/Korean main menu with Play, Add, List, Score, and Exit
+  buttons. The other GUI screens will be connected as they are implemented.
+- Five built-in K-pop quiz questions for the terminal game.
 
 ## Code Structure
 
 - `Quiz` represents a question, its four choices, and its answer.
 - `QuizGame` manages the menu, quizzes, scores, and saved data.
+- `SoriQuizApp` displays the optional graphical main menu.
 
 ## File Structure
 
 ```text
 .
-|-- quiz.py       # Quiz classes and game program
-|-- state.json    # Generated saved quizzes and best score
-|-- README.md     # Project overview and instructions
-|-- .gitignore    # Files Git should not track
-`-- .gitattributes
+|-- quiz.py          # Terminal quiz game and data classes
+|-- soriquiz_app.py  # CustomTkinter graphical main menu
+|-- requirements.txt # GUI dependency
+|-- state.json       # Generated saved quizzes and best score
+|-- README.md        # Project overview and instructions
+|-- .gitignore       # Files Git should not track
+`-- .gitattributes   # Git line-ending settings
 ```
 
 ## Data File: `state.json`
