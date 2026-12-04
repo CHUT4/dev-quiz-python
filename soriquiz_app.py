@@ -1,6 +1,7 @@
 import tkinter.messagebox as messagebox
 
 import customtkinter as ctk
+from PIL import Image, ImageDraw
 
 
 COLORS = {
@@ -42,13 +43,7 @@ TRANSLATIONS = {
     },
 }
 
-MENU_ITEMS = (
-    ("play", "▶"),
-    ("add", "＋"),
-    ("list", "♫"),
-    ("score", "▤"),
-    ("exit", "↪"),
-)
+MENU_ITEMS = ("play", "add", "list", "score", "exit")
 
 
 class SoriQuizApp(ctk.CTk):
@@ -56,6 +51,7 @@ class SoriQuizApp(ctk.CTk):
         super().__init__()
         self.language = "en"
         self.menu_buttons = {}
+        self.menu_icons = {}
 
         self.title("뭐게 Quiz")
         self.geometry("900x760")
@@ -138,10 +134,21 @@ class SoriQuizApp(ctk.CTk):
         button_area = ctk.CTkFrame(card, fg_color="transparent")
         button_area.pack(fill="x", padx=28, pady=(30, 0))
 
-        for key, icon_text in MENU_ITEMS:
+        for key in MENU_ITEMS:
+            icon_color = (
+                COLORS["surface"]
+                if key == "play"
+                else COLORS["error"]
+                if key == "exit"
+                else COLORS["primary"]
+            )
+            icon = self._create_menu_icon(key, icon_color)
+            self.menu_icons[key] = icon
             button = ctk.CTkButton(
                 button_area,
                 text="",
+                image=icon,
+                compound="left",
                 height=52,
                 corner_radius=8,
                 border_width=1 if key != "play" else 0,
@@ -150,7 +157,7 @@ class SoriQuizApp(ctk.CTk):
                 command=lambda selected=key: self._on_menu_click(selected),
             )
             button.pack(fill="x", pady=5)
-            self.menu_buttons[key] = (button, icon_text)
+            self.menu_buttons[key] = button
 
         self.status_label = ctk.CTkLabel(
             card,
@@ -167,8 +174,8 @@ class SoriQuizApp(ctk.CTk):
         self.subtitle_label.configure(text=text["subtitle"])
         self.status_label.configure(text="")
 
-        for key, (button, icon_text) in self.menu_buttons.items():
-            button.configure(text=f"{icon_text}    {text[key]}")
+        for key, button in self.menu_buttons.items():
+            button.configure(text=text[key])
             if key == "play":
                 button.configure(
                     fg_color=COLORS["primary"],
@@ -204,6 +211,35 @@ class SoriQuizApp(ctk.CTk):
     def _set_language(self, language):
         self.language = language
         self._apply_language()
+
+    @staticmethod
+    def _create_menu_icon(name, color):
+        image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(image)
+
+        if name == "play":
+            draw.polygon(((20, 12), (52, 32), (20, 52)), fill=color)
+        elif name == "add":
+            draw.line((12, 32, 52, 32), fill=color, width=6)
+            draw.line((32, 12, 32, 52), fill=color, width=6)
+        elif name == "list":
+            for y in (16, 32, 48):
+                draw.ellipse((10, y - 3, 16, y + 3), fill=color)
+                draw.line((25, y, 54, y), fill=color, width=5)
+        elif name == "score":
+            draw.rounded_rectangle((10, 34, 22, 54), radius=3, fill=color)
+            draw.rounded_rectangle((26, 22, 38, 54), radius=3, fill=color)
+            draw.rounded_rectangle((42, 10, 54, 54), radius=3, fill=color)
+        elif name == "exit":
+            draw.rectangle((12, 8, 39, 56), outline=color, width=5)
+            draw.line((27, 32, 56, 32), fill=color, width=5)
+            draw.line((46, 22, 56, 32, 46, 42), fill=color, width=5)
+
+        return ctk.CTkImage(
+            light_image=image,
+            dark_image=image,
+            size=(20, 20),
+        )
 
     def _on_menu_click(self, key):
         if key == "exit":

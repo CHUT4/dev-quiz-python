@@ -15,7 +15,7 @@ enjoy and want to explore through the game.
 
 - Python 3.10 or higher
 - The terminal version uses only the Python standard library.
-- The optional GUI requires CustomTkinter.
+- The optional GUI requires CustomTkinter and Pillow.
 
 ## How to Run the Terminal Version
 
@@ -41,7 +41,8 @@ python soriquiz_app.py
 
 - Terminal quiz: play, add, list, and save quizzes; check the best score.
 - GUI: bilingual English/Korean main menu with Play, Add, List, Score, and Exit
-  buttons. The other GUI screens will be connected as they are implemented.
+  buttons with consistently sized icons. The other GUI screens will be
+  connected as they are implemented.
 - Five built-in K-pop quiz questions for the terminal game.
 
 ## Code Structure
@@ -56,7 +57,7 @@ python soriquiz_app.py
 .
 |-- quiz.py          # Terminal quiz game and data classes
 |-- soriquiz_app.py  # CustomTkinter graphical main menu
-|-- requirements.txt # GUI dependency
+|-- requirements.txt # GUI dependencies
 |-- state.json       # Generated saved quizzes and best score
 |-- README.md        # Project overview and instructions
 |-- .gitignore       # Files Git should not track
